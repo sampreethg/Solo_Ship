@@ -1,0 +1,10 @@
+.env
+backend/.env
+.antigravity/
+AGENT.md
+__pycache__/
+*.pyc
+frontend/.next/
+frontend/node_modules/
+audio_cache/
+backend/db/*.db
