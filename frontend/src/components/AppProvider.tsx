@@ -147,7 +147,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "";
       await fetch(`${apiBase}/api/auth/logout`, {
         method: "POST",
         credentials: "include",
@@ -162,7 +162,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+        const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "";
         const meRes = await fetch(`${apiBase}/api/auth/me`, { credentials: "include" });
         if (meRes.ok) {
           setIsAuthenticated(true);

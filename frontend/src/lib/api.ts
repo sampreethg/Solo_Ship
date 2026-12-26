@@ -96,8 +96,11 @@ export interface LeaderboardResponse {
   total_readers: number;
 }
 
+// On Vercel Services, /api/* is rewritten to the backend service on the same origin.
+// Use NEXT_PUBLIC_API_BASE_URL only when running standalone local servers on different ports.
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  (typeof window === "undefined" ? process.env.BACKEND_URL || "" : "");
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
