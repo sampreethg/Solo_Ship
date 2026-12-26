@@ -128,20 +128,20 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile>({
-    username: "BookVoyager",
+    username: "Guest",
     preferred_language: "en-IN",
-    books_read: 7,
-    recall_accuracy: 91,
-    streak_days: 12,
-    verified_sessions: 9,
+    books_read: 0,
+    recall_accuracy: 0,
+    streak_days: 0,
+    verified_sessions: 0,
   });
   const [language, setLanguage] = useState<SupportedLanguage>("en-IN");
   const [audioSpeed, setAudioSpeed] = useState(1.0);
   const [autoPlayAudio, setAutoPlayAudio] = useState(false);
   const [fontScale, setFontScale] = useState(15);
   const [darkMode, setDarkMode] = useState(false);
-  const [books, setBooks] = useState<LibraryBook[]>(FALLBACK_BOOKS);
-  const [selectedBookId, setSelectedBookId] = useState("little-prince");
+  const [books, setBooks] = useState<LibraryBook[]>([]);
+  const [selectedBookId, setSelectedBookId] = useState("");
   const [offline, setOffline] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 

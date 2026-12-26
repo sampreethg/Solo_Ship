@@ -109,50 +109,6 @@ class ArenaStore:
         for book in (meditations, thirukkural, atomic_habits_note):
             self.books[book.book_id] = book
 
-        # Seed a few anonymous demo readers so the podium & table render immediately
-        today = date.today().isoformat()
-        seed_readers = [
-            ("kaveri_reads", "ta-IN", 14, [
-                ("meditations", 254, 0.94, 5, 14, 0.93),
-                ("thirukkural", 133, 0.96, 4, 14, 0.95),
-            ]),
-            ("arjun_notes", "hi-IN", 9, [
-                ("meditations", 254, 0.88, 4, 9, 0.90),
-                ("art-of-war", 112, 0.91, 3, 9, 0.89),
-            ]),
-            ("zen_owl", "en-IN", 6, [
-                ("meditations", 254, 0.84, 3, 6, 0.86),
-                ("thirukkural", 133, 0.89, 2, 6, 0.88),
-            ]),
-            ("page_turner", "en-IN", 3, [
-                ("art-of-war", 112, 0.78, 2, 3, 0.82),
-            ]),
-        ]
-
-        for username, lang, streak, entries in seed_readers:
-            avg_acc = sum(e[2] for e in entries) / len(entries)
-            total_verified = sum(e[3] for e in entries)
-            self.users[username] = UserProfile(
-                username=username,
-                preferred_language=lang,  # type: ignore[arg-type]
-                books_read=len(entries),
-                recall_accuracy=round(avg_acc * 100.0, 1),
-                streak_days=streak,
-                verified_sessions=total_verified,
-                last_active_date=today,
-            )
-            self.reader_book_stats[username] = {}
-            for book_id, pages, acc, verified, s_days, conf in entries:
-                self.reader_book_stats[username][book_id] = ReaderBookStats(
-                    username=username,
-                    book_id=book_id,
-                    page_count=pages,
-                    recall_accuracy=acc,
-                    verified_sessions=verified,
-                    streak_days=s_days,
-                    prism_confidence=conf,
-                )
-
     def get_or_create_user(self, username: str, preferred_language: str = "en-IN") -> UserProfile:
         key = username.strip()
         today = date.today()
