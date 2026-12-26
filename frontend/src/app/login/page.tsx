@@ -40,7 +40,7 @@ export default function LoginPage() {
       }
       const data = await res.json();
       await updateUsername(data.username);
-      router.push("/");
+      window.location.href = "/";
     } catch {
       setError("Could not reach the backend server.");
     } finally {

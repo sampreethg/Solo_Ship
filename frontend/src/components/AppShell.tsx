@@ -1,16 +1,32 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Flame, Menu, Moon, Sun, BookOpen, Target } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 import { useApp } from "./AppProvider";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { profile, updateUsername, darkMode, setDarkMode, offline } = useApp();
+  const { profile, isAuthenticated, authChecked, updateUsername, darkMode, setDarkMode, offline } = useApp();
   const [editing, setEditing] = useState(false);
   const [input, setInput] = useState(profile.username);
+
+  useEffect(() => {
+    if (authChecked && !isAuthenticated) {
+      router.replace("/login");
+    }
+  }, [authChecked, isAuthenticated, router]);
+
+  if (!authChecked || !isAuthenticated) {
+    return (
+      <div className={`flex min-h-screen items-center justify-center ${darkMode ? "bg-zinc-950 text-zinc-400" : "bg-white text-slate-500"}`}>
+        <p className="text-xs font-medium">Redirecting to login…</p>
+      </div>
+    );
+  }
 
   const shellBg = darkMode
     ? "bg-zinc-950 text-zinc-100"

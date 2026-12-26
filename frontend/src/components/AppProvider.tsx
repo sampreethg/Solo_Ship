@@ -105,6 +105,7 @@ const GRADIENTS = [
 interface AppContextValue {
   profile: UserProfile;
   isAuthenticated: boolean;
+  authChecked: boolean;
   logout: () => Promise<void>;
   updateUsername: (username: string) => Promise<void>;
   language: SupportedLanguage;
@@ -144,6 +145,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [selectedBookId, setSelectedBookId] = useState("");
   const [offline, setOffline] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
 
   const logout = async () => {
     try {
@@ -185,6 +187,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setOffline(false);
       } catch {
         setOffline(true);
+      } finally {
+        setAuthChecked(true);
       }
     })();
   }, []);
@@ -207,6 +211,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       value={{
         profile,
         isAuthenticated,
+        authChecked,
         logout,
         updateUsername,
         language,
