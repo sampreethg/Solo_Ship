@@ -73,12 +73,28 @@ async def create_room(
     now = datetime.now(timezone.utc).isoformat()
 
     with get_conn() as conn:
+        valid_book_id = None
+        if payload.book_id:
+            exists = conn.execute("SELECT id FROM books WHERE id = ?", (payload.book_id,)).fetchone()
+            if exists:
+                valid_book_id = payload.book_id
+            elif payload.book_id in store.books:
+                b = store.books[payload.book_id]
+                conn.execute(
+                    """
+                    INSERT INTO books (id, title, author, license_tag, total_pages, total_chapters, scale_factor)
+                    VALUES (?, ?, ?, 'public_domain', ?, ?, 1.0)
+                    """,
+                    (b.book_id, b.title, b.author, b.page_count, max(1, len(b.sections))),
+                )
+                valid_book_id = b.book_id
+
         conn.execute(
             """
             INSERT INTO reading_rooms (id, name, owner_user_id, invite_code, book_id, is_active)
             VALUES (?, ?, ?, ?, ?, 1)
             """,
-            (room_id, payload.name.strip(), user["sub"], invite_code, payload.book_id),
+            (room_id, payload.name.strip(), user["sub"], invite_code, valid_book_id),
         )
         conn.execute(
             """
