@@ -168,10 +168,11 @@ async def login(payload: AuthRequest, response: Response) -> AuthUserResponse:
     if not row or not _verify_password(payload.password, row["password_hash"]):
         raise HTTPException(status_code=401, detail="Invalid username or password.")
 
-    token = _sign_token(row["id"], row["username"], row["token_version"])
+    uid = str(row["id"])
+    token = _sign_token(uid, row["username"], row["token_version"])
     _set_cookie(response, token)
     return AuthUserResponse(
-        id=row["id"],
+        id=uid,
         username=row["username"],
         preferred_lang=row["preferred_lang"],
         theme_pref=row["theme_pref"],
@@ -216,7 +217,7 @@ async def me(
         raise HTTPException(status_code=401, detail="Session revoked.")
 
     return AuthUserResponse(
-        id=row["id"],
+        id=str(row["id"]),
         username=row["username"],
         preferred_lang=row["preferred_lang"],
         theme_pref=row["theme_pref"],
