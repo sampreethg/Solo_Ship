@@ -6,7 +6,12 @@ import os
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path(os.getenv("SOLO_SHIP_DB_PATH", str(Path(__file__).resolve().parent / "solo_ship.db")))
+_DEFAULT_DB_PATH = (
+    "/tmp/solo_ship.db"
+    if os.getenv("VERCEL")
+    else str(Path(__file__).resolve().parent / "solo_ship.db")
+)
+DB_PATH = Path(os.getenv("SOLO_SHIP_DB_PATH", _DEFAULT_DB_PATH))
 
 SQLITE_SCHEMA = """
 PRAGMA foreign_keys = ON;
