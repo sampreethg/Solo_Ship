@@ -27,7 +27,7 @@ _LANGUAGE_LABELS = {
 
 
 def _cache_key(book_id: str, section_id: str, target_language: str, speaker: str) -> str:
-    raw = f"{book_id}:{section_id}:{target_language}:{speaker}"
+    raw = f"v2:{book_id}:{section_id}:{target_language}:{speaker}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:20]
 
 
@@ -98,6 +98,9 @@ async def _translate_text(text: str, source_language: str, target_language: str)
     if source_language == target_language:
         return text
 
+    # Keep under mayura:v1's 1000-char limit and aligned with bulbul:v3's 500-char TTS limit
+    source_snippet = _trim_to_tts_limit(text, max_chars=480)
+
     if settings.has_sarvam_key:
         try:
             async with httpx.AsyncClient(timeout=25.0) as client:
@@ -108,7 +111,7 @@ async def _translate_text(text: str, source_language: str, target_language: str)
                         "Content-Type": "application/json",
                     },
                     json={
-                        "input": text[:1800],
+                        "input": source_snippet,
                         "source_language_code": source_language,
                         "target_language_code": target_language,
                         "mode": "formal",
@@ -122,7 +125,7 @@ async def _translate_text(text: str, source_language: str, target_language: str)
             pass
 
     lang_name = _LANGUAGE_LABELS.get(target_language, target_language)
-    return f"[{lang_name} preview — set SARVAM_API_KEY for live translation] {text}"
+    return f"[{lang_name} translation unavailable] {source_snippet}"
 
 
 def _trim_to_tts_limit(text: str, max_chars: int = 480) -> str:
