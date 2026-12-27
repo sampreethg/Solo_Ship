@@ -15,8 +15,12 @@ elif "backend" not in sys.modules:
     _pkg.__path__ = [str(_THIS_DIR)]
     sys.modules["backend"] = _pkg
 
-from fastapi import FastAPI
+from collections import defaultdict, deque
+import time
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from backend.config import settings
 from backend.db.database import init_db
@@ -39,6 +43,41 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Lightweight sliding-window rate limiter (60 req/min per IP on /api/*)
+_RATE_WINDOW_SEC = 60.0
+_RATE_MAX_REQUESTS = 60
+_ip_hits: dict[str, deque[float]] = defaultdict(deque)
+
+
+@app.middleware("http")
+async def security_and_rate_limit(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/"):
+        forwarded = request.headers.get("x-forwarded-for", "")
+        client_ip = (
+            forwarded.split(",")[0].strip()
+            if forwarded
+            else (request.client.host if request.client else "unknown")
+        )
+        now = time.monotonic()
+        bucket = _ip_hits[client_ip]
+        while bucket and now - bucket[0] > _RATE_WINDOW_SEC:
+            bucket.popleft()
+        if len(bucket) >= _RATE_MAX_REQUESTS:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Rate limit exceeded. Please slow down and try again shortly."},
+            )
+        bucket.append(now)
+
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    if path.startswith("/api/"):
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 app.include_router(auth_router)
 app.include_router(arena_router)

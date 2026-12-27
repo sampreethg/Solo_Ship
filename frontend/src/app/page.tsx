@@ -272,12 +272,20 @@ export default function HomePage() {
                         <p className={`text-[11px] ${mutedText}`}>by {selectedBook.author}</p>
                       </div>
 
-                      <p
-                        className={`leading-relaxed ${expanded ? "min-h-[160px]" : ""} ${darkMode ? "text-slate-200" : "text-slate-700"}`}
-                        style={{ fontSize: `${fontScale}px` }}
-                      >
-                        {currentSection?.text}
-                      </p>
+                      <div className="relative">
+                        <p
+                          className={`leading-relaxed ${expanded ? "min-h-[160px]" : ""} ${darkMode ? "text-slate-200" : "text-slate-700"}`}
+                          style={{ fontSize: `${fontScale}px` }}
+                        >
+                          {currentSection?.text}
+                        </p>
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none select-none absolute bottom-1 right-2 text-[10px] font-medium tracking-wider opacity-[0.18]"
+                        >
+                          ShelfMind · @{profile.username}
+                        </div>
+                      </div>
 
                       <div className="rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100">
                         <span className="font-bold">💡 Quick Recall Tip:</span>{" "}
