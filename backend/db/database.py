@@ -1,10 +1,11 @@
-"""SQLite database bootstrap implementing all 7 Solo_Ship tables."""
+"""Database layer supporting Supabase PostgreSQL (via DATABASE_URL) and local SQLite."""
 
 from __future__ import annotations
 
 import os
 import sqlite3
 from pathlib import Path
+from typing import Any, Iterable, Optional
 
 _DEFAULT_DB_PATH = (
     "/tmp/solo_ship.db"
@@ -12,6 +13,8 @@ _DEFAULT_DB_PATH = (
     else str(Path(__file__).resolve().parent / "solo_ship.db")
 )
 DB_PATH = Path(os.getenv("SOLO_SHIP_DB_PATH", _DEFAULT_DB_PATH))
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+USE_POSTGRES = DATABASE_URL.startswith(("postgres://", "postgresql://"))
 
 SQLITE_SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -134,7 +137,53 @@ CREATE INDEX IF NOT EXISTS idx_room_members_status ON room_members (room_id, sta
 """
 
 
-def get_conn() -> sqlite3.Connection:
+class _PgCompatConnection:
+    """Thin wrapper around a psycopg connection accepting SQLite '?' placeholders."""
+
+    def __init__(self, conn: Any) -> None:
+        self._conn = conn
+
+    def execute(self, sql: str, params: Optional[Iterable[Any]] = None) -> Any:
+        pg_sql = sql.replace("?", "%s")
+        cur = self._conn.cursor()
+        if params is None:
+            cur.execute(pg_sql)
+        else:
+            cur.execute(pg_sql, tuple(params))
+        return cur
+
+    def executescript(self, sql: str) -> None:
+        with self._conn.cursor() as cur:
+            cur.execute(sql)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def close(self) -> None:
+        self._conn.close()
+
+    def __enter__(self) -> "_PgCompatConnection":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        if exc_type is not None:
+            self._conn.rollback()
+        else:
+            self._conn.commit()
+        self._conn.close()
+
+
+def get_conn() -> Any:
+    if USE_POSTGRES:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        url = DATABASE_URL
+        if url.startswith("postgres://"):
+            url = "postgresql://" + url[len("postgres://"):]
+        raw = psycopg.connect(url, row_factory=dict_row, connect_timeout=8)
+        return _PgCompatConnection(raw)
+
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(DB_PATH))
     conn.row_factory = sqlite3.Row
@@ -143,6 +192,10 @@ def get_conn() -> sqlite3.Connection:
 
 
 def init_db() -> None:
+    if USE_POSTGRES:
+        # Schema is managed via backend/db/schema.sql in Supabase SQL Editor.
+        # Avoid failing cold starts if schema already exists or DDL is restricted.
+        return
     with get_conn() as conn:
         conn.executescript(SQLITE_SCHEMA)
         conn.commit()
