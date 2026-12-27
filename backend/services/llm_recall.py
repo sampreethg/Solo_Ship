@@ -72,7 +72,7 @@ async def generate_recall_questions(
     if settings.has_sarvam_key:
         system_prompt = (
             "You are a grounded reading coach. Generate active-recall questions strictly from "
-            "the provided book section. Return valid JSON array items with keys: "
+            "the provided book section. Return ONLY a valid JSON array of objects with keys: "
             "prompt, difficulty (easy|medium|hard), expected_keywords (list of strings), reference_excerpt."
         )
         user_prompt = (
@@ -80,40 +80,37 @@ async def generate_recall_questions(
             f"Count: {num_questions}\n\nText:\n{section.text}"
         )
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                resp = await client.post(
-                    f"{settings.sarvam_api_base_url}/v1/chat/completions",
-                    headers={
-                        "api-subscription-key": settings.sarvam_api_key,
-                        "Content-Type": "application/json",
-                    },
-                    json={
-                        "model": settings.sarvam_llm_model,
-                        "messages": [
-                            {"role": "system", "content": system_prompt},
-                            {"role": "user", "content": user_prompt},
-                        ],
-                        "temperature": 0.3,
-                    },
-                )
-                if resp.status_code == 200:
-                    content = resp.json()["choices"][0]["message"]["content"]
-                    parsed = json.loads(content)
-                    if isinstance(parsed, list) and parsed:
-                        return [
-                            RecallQuestion(
-                                question_id=f"q-{uuid.uuid4().hex[:8]}",
-                                section_id=section.section_id,
-                                prompt=str(item.get("prompt", "")).strip(),
-                                difficulty=item.get("difficulty", "medium")
-                                if item.get("difficulty") in ("easy", "medium", "hard")
-                                else "medium",
-                                expected_keywords=[str(k) for k in item.get("expected_keywords", [])][:6],
-                                reference_excerpt=str(item.get("reference_excerpt", section.text[:180])),
-                            )
-                            for item in parsed[:num_questions]
-                            if item.get("prompt")
-                        ]
+            from sarvamai import SarvamAI
+
+            client = SarvamAI(api_subscription_key=settings.sarvam_api_key)
+            resp = client.chat.completions(
+                model=settings.sarvam_llm_model,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.3,
+            )
+            content = (resp.choices[0].message.content or "").strip()
+            # Strip optional markdown code fences
+            if content.startswith("```"):
+                content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content).strip()
+            parsed = json.loads(content)
+            if isinstance(parsed, list) and parsed:
+                return [
+                    RecallQuestion(
+                        question_id=f"q-{uuid.uuid4().hex[:8]}",
+                        section_id=section.section_id,
+                        prompt=str(item.get("prompt", "")).strip(),
+                        difficulty=item.get("difficulty", "medium")
+                        if item.get("difficulty") in ("easy", "medium", "hard")
+                        else "medium",
+                        expected_keywords=[str(k) for k in item.get("expected_keywords", [])][:6],
+                        reference_excerpt=str(item.get("reference_excerpt", section.text[:180])),
+                    )
+                    for item in parsed[:num_questions]
+                    if item.get("prompt")
+                ]
         except Exception:
             pass
 
