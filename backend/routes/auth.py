@@ -102,25 +102,33 @@ async def register(payload: AuthRequest, response: Response) -> AuthUserResponse
     user_id = str(uuid.uuid4())
     pw_hash = _hash_password(payload.password)
 
-    with get_conn() as conn:
-        existing = conn.execute(
-            "SELECT id FROM users WHERE lower(username) = lower(?)", (username,)
-        ).fetchone()
-        if existing:
-            raise HTTPException(status_code=409, detail="Username is already taken.")
+    try:
+        with get_conn() as conn:
+            existing = conn.execute(
+                "SELECT id FROM users WHERE lower(username) = lower(?)", (username,)
+            ).fetchone()
+            if existing:
+                raise HTTPException(status_code=409, detail="Username is already taken.")
 
-        conn.execute(
-            """
-            INSERT INTO users (id, username, password_hash, preferred_lang, streak_days, best_streak_days)
-            VALUES (?, ?, ?, ?, 1, 1)
-            """,
-            (user_id, username, pw_hash, payload.preferred_lang),
-        )
-        conn.execute(
-            "INSERT INTO user_overall_stats (user_id) VALUES (?)",
-            (user_id,),
-        )
-        conn.commit()
+            conn.execute(
+                """
+                INSERT INTO users (id, username, password_hash, preferred_lang, streak_days, best_streak_days)
+                VALUES (?, ?, ?, ?, 1, 1)
+                """,
+                (user_id, username, pw_hash, payload.preferred_lang),
+            )
+            conn.execute(
+                "INSERT INTO user_overall_stats (user_id) VALUES (?)",
+                (user_id,),
+            )
+            conn.commit()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Database error ({type(exc).__name__}): check DATABASE_URL (use Supabase Session Pooler URI with sslmode=require) and ensure schema.sql has been run.",
+        ) from exc
 
     token = _sign_token(user_id, username, 1)
     _set_cookie(response, token)
@@ -138,15 +146,21 @@ async def register(payload: AuthRequest, response: Response) -> AuthUserResponse
 @router.post("/login", response_model=AuthUserResponse)
 async def login(payload: AuthRequest, response: Response) -> AuthUserResponse:
     username = payload.username.strip()
-    with get_conn() as conn:
-        row = conn.execute(
-            """
-            SELECT id, username, password_hash, token_version, preferred_lang,
-                   theme_pref, streak_days, best_streak_days
-            FROM users WHERE lower(username) = lower(?)
-            """,
-            (username,),
-        ).fetchone()
+    try:
+        with get_conn() as conn:
+            row = conn.execute(
+                """
+                SELECT id, username, password_hash, token_version, preferred_lang,
+                       theme_pref, streak_days, best_streak_days
+                FROM users WHERE lower(username) = lower(?)
+                """,
+                (username,),
+            ).fetchone()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Database error ({type(exc).__name__}): check DATABASE_URL (use Supabase Session Pooler URI with sslmode=require) and ensure schema.sql has been run.",
+        ) from exc
 
     if not row or not _verify_password(payload.password, row["password_hash"]):
         raise HTTPException(status_code=401, detail="Invalid username or password.")

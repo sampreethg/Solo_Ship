@@ -181,6 +181,9 @@ def get_conn() -> Any:
         url = DATABASE_URL
         if url.startswith("postgres://"):
             url = "postgresql://" + url[len("postgres://"):]
+        if "sslmode=" not in url:
+            sep = "&" if "?" in url else "?"
+            url = f"{url}{sep}sslmode=require"
         raw = psycopg.connect(url, row_factory=dict_row, connect_timeout=8)
         return _PgCompatConnection(raw)
 
