@@ -114,18 +114,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Pill icon={<Flame className="h-3.5 w-3.5 text-orange-500" />} value={`${profile.streak_days}d`} darkMode={darkMode} />
             <Pill icon={<BookOpen className="h-3.5 w-3.5 text-indigo-500" />} value={String(profile.books_read)} darkMode={darkMode} />
             <Pill icon={<Target className="h-3.5 w-3.5 text-emerald-500" />} value={`${profile.recall_accuracy}%`} darkMode={darkMode} />
-            <button
-              type="button"
-              onClick={() => setDarkMode(!darkMode)}
-              className={`rounded-full border p-1.5 transition ${
+            {/* White / Black (Light / Dark) Segmented Toggle */}
+            <div
+              role="group"
+              aria-label="Theme toggle"
+              className={`ml-1 inline-flex items-center rounded-full border p-0.5 text-[11px] font-semibold transition-colors ${
                 darkMode
-                  ? "border-slate-700 bg-slate-800 text-amber-300"
-                  : "border-slate-200 bg-white text-slate-700 shadow-sm hover:bg-slate-50"
+                  ? "border-zinc-700 bg-zinc-900 text-zinc-400"
+                  : "border-slate-200 bg-slate-100 text-slate-500"
               }`}
-              aria-label="Toggle theme"
             >
-              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
+              <button
+                type="button"
+                onClick={() => setDarkMode(false)}
+                aria-pressed={!darkMode}
+                title="Switch to White (Light) mode"
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition-all ${
+                  !darkMode
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "hover:text-zinc-200"
+                }`}
+              >
+                <Sun className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Light</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDarkMode(true)}
+                aria-pressed={darkMode}
+                title="Switch to Black (Dark) mode"
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition-all ${
+                  darkMode
+                    ? "bg-zinc-950 text-white shadow-sm"
+                    : "hover:text-slate-900"
+                }`}
+              >
+                <Moon className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Dark</span>
+              </button>
+            </div>
           </div>
         </header>
 

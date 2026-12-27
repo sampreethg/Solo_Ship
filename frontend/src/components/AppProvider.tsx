@@ -140,7 +140,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [audioSpeed, setAudioSpeed] = useState(1.0);
   const [autoPlayAudio, setAutoPlayAudio] = useState(false);
   const [fontScale, setFontScale] = useState(15);
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkModeState] = useState(false);
+
+  const setDarkMode = (v: boolean) => {
+    setDarkModeState(v);
+    try {
+      localStorage.setItem("shelfmind_theme", v ? "dark" : "light");
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("shelfmind_theme") === "dark") {
+        setDarkModeState(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
   const [books, setBooks] = useState<LibraryBook[]>([]);
   const [selectedBookId, setSelectedBookId] = useState("");
   const [offline, setOffline] = useState(false);
