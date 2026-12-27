@@ -1,12 +1,19 @@
 from __future__ import annotations
 
 import sys
+import types
 from pathlib import Path
 
-# Ensure repo root is on sys.path when Vercel runs with root="backend"
-_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
-if _REPO_ROOT not in sys.path:
-    sys.path.insert(0, _REPO_ROOT)
+# Support both local `uvicorn backend.main:app` and Vercel `/var/task/main.py`
+_THIS_DIR = Path(__file__).resolve().parent
+if _THIS_DIR.name == "backend":
+    _REPO_ROOT = str(_THIS_DIR.parent)
+    if _REPO_ROOT not in sys.path:
+        sys.path.insert(0, _REPO_ROOT)
+elif "backend" not in sys.modules:
+    _pkg = types.ModuleType("backend")
+    _pkg.__path__ = [str(_THIS_DIR)]
+    sys.modules["backend"] = _pkg
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
