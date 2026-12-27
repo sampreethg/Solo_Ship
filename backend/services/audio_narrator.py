@@ -1,16 +1,23 @@
-"""Lazy section-level preferred-language narration using Sarvam Bulbul + translation with caching."""
+"""Lazy section-level preferred-language narration using Sarvam Bulbul + translation with caching.
+
+When Supabase Storage is configured (SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY),
+audio WAV files are stored in the private bucket (`narration-audio`) and served
+via short-lived signed URLs (300s TTL). Falls back to local disk cache otherwise.
+"""
 
 from __future__ import annotations
 
 import base64
 import hashlib
 from pathlib import Path
-from typing import Tuple
+from typing import Optional, Tuple
 import httpx
 
 from backend.config import settings
 from backend.models import BookSection, NarrateResponse, SupportedLanguage
 
+
+_SIGNED_URL_TTL_SECONDS = 300
 
 _LANGUAGE_LABELS = {
     "en-IN": "English",
@@ -22,6 +29,69 @@ _LANGUAGE_LABELS = {
 def _cache_key(book_id: str, section_id: str, target_language: str, speaker: str) -> str:
     raw = f"{book_id}:{section_id}:{target_language}:{speaker}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:20]
+
+
+def _supabase_headers(content_type: Optional[str] = None) -> dict[str, str]:
+    headers = {
+        "apikey": settings.supabase_service_role_key,
+        "Authorization": f"Bearer {settings.supabase_service_role_key}",
+    }
+    if content_type:
+        headers["Content-Type"] = content_type
+    return headers
+
+
+async def _create_signed_url(object_path: str) -> Optional[str]:
+    if not settings.has_supabase_storage:
+        return None
+    bucket = settings.supabase_audio_bucket
+    endpoint = f"{settings.supabase_url}/storage/v1/object/sign/{bucket}/{object_path}"
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                endpoint,
+                headers=_supabase_headers("application/json"),
+                json={"expiresIn": _SIGNED_URL_TTL_SECONDS},
+            )
+            if resp.status_code == 200:
+                signed_path = resp.json().get("signedURL") or ""
+                if signed_path:
+                    if signed_path.startswith("http"):
+                        return signed_path
+                    return f"{settings.supabase_url}/storage/v1{signed_path}"
+    except Exception:
+        pass
+    return None
+
+
+async def _upload_to_supabase(object_path: str, data: bytes, content_type: str) -> bool:
+    if not settings.has_supabase_storage:
+        return False
+    bucket = settings.supabase_audio_bucket
+    endpoint = f"{settings.supabase_url}/storage/v1/object/{bucket}/{object_path}"
+    headers = _supabase_headers(content_type)
+    headers["x-upsert"] = "true"
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            resp = await client.post(endpoint, headers=headers, content=data)
+            return resp.status_code in (200, 201)
+    except Exception:
+        return False
+
+
+async def _download_text_from_supabase(object_path: str) -> Optional[str]:
+    if not settings.has_supabase_storage:
+        return None
+    bucket = settings.supabase_audio_bucket
+    endpoint = f"{settings.supabase_url}/storage/v1/object/authenticated/{bucket}/{object_path}"
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(endpoint, headers=_supabase_headers())
+            if resp.status_code == 200:
+                return resp.text
+    except Exception:
+        pass
+    return None
 
 
 async def _translate_text(text: str, source_language: str, target_language: str) -> str:
@@ -91,10 +161,30 @@ async def narrate_section(
     target_language: SupportedLanguage,
     speaker: str = "anushka",
 ) -> NarrateResponse:
-    """Return cached or freshly synthesized section narration."""
+    """Return cached (Supabase signed URL or local disk) or freshly synthesized narration."""
     key = _cache_key(book_id, section.section_id, target_language, speaker)
-    audio_path: Path = settings.audio_cache_dir / f"{key}.wav"
-    text_path: Path = settings.audio_cache_dir / f"{key}.txt"
+    audio_obj = f"{key}.wav"
+    text_obj = f"{key}.txt"
+
+    # 1. Check private Supabase Storage cache first
+    if settings.has_supabase_storage:
+        signed_url = await _create_signed_url(audio_obj)
+        if signed_url:
+            cached_text = await _download_text_from_supabase(text_obj) or section.text
+            return NarrateResponse(
+                book_id=book_id,
+                section_id=section.section_id,
+                target_language=target_language,
+                translated_text=cached_text,
+                audio_url=signed_url,
+                cached=True,
+                mode="live",
+                message="Loaded from private Supabase Storage cache (signed URL).",
+            )
+
+    # 2. Check local disk cache fallback
+    audio_path: Path = settings.audio_cache_dir / audio_obj
+    text_path: Path = settings.audio_cache_dir / text_obj
 
     if audio_path.exists() and text_path.exists():
         audio_b64 = base64.b64encode(audio_path.read_bytes()).decode("ascii")
@@ -110,12 +200,33 @@ async def narrate_section(
             message="Loaded from local audio cache.",
         )
 
+    # 3. Synthesize fresh translation + Bulbul audio
     translated = await _translate_text(section.text, source_language, target_language)
     audio_b64, mode = await _synthesize_bulbul(translated, target_language, speaker)
 
     if audio_b64:
+        wav_bytes = base64.b64decode(audio_b64)
+        # Upload to private Supabase Storage bucket if configured
+        if settings.has_supabase_storage:
+            uploaded = await _upload_to_supabase(audio_obj, wav_bytes, "audio/wav")
+            await _upload_to_supabase(text_obj, translated.encode("utf-8"), "text/plain; charset=utf-8")
+            if uploaded:
+                signed_url = await _create_signed_url(audio_obj)
+                if signed_url:
+                    return NarrateResponse(
+                        book_id=book_id,
+                        section_id=section.section_id,
+                        target_language=target_language,
+                        translated_text=translated,
+                        audio_url=signed_url,
+                        cached=False,
+                        mode="live",
+                        message="Synthesized via Sarvam Bulbul & cached in Supabase Storage.",
+                    )
+
+        # Fallback to local disk cache
         try:
-            audio_path.write_bytes(base64.b64decode(audio_b64))
+            audio_path.write_bytes(wav_bytes)
             text_path.write_text(translated, encoding="utf-8")
         except Exception:
             pass

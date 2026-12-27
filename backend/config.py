@@ -16,6 +16,9 @@ class Settings:
     sarvam_tts_model: str = os.getenv("SARVAM_TTS_MODEL", "bulbul:v2")
     _default_audio_dir = "/tmp/audio_cache" if os.getenv("VERCEL") else str(BASE_DIR.parent / "audio_cache")
     audio_cache_dir: Path = Path(os.getenv("AUDIO_CACHE_DIR", _default_audio_dir))
+    supabase_url: str = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    supabase_service_role_key: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    supabase_audio_bucket: str = os.getenv("SUPABASE_AUDIO_BUCKET", "narration-audio").strip()
     allowed_origins: list[str] = [
         origin.strip()
         for origin in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
@@ -25,6 +28,10 @@ class Settings:
     @property
     def has_sarvam_key(self) -> bool:
         return bool(self.sarvam_api_key)
+
+    @property
+    def has_supabase_storage(self) -> bool:
+        return bool(self.supabase_url and self.supabase_service_role_key)
 
 
 settings = Settings()

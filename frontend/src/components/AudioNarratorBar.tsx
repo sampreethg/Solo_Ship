@@ -53,11 +53,11 @@ export function AudioNarratorBar({
             </span>
             {narration.message && <span>{narration.message}</span>}
           </div>
-          {narration.audio_base64 && (
+          {(narration.audio_url || narration.audio_base64) && (
             <audio
               controls
               className="h-9 w-full"
-              src={`data:audio/wav;base64,${narration.audio_base64}`}
+              src={narration.audio_url || `data:audio/wav;base64,${narration.audio_base64}`}
             />
           )}
           <details className="group rounded-md border border-[#E9E9E7] bg-white px-3 py-2 text-xs">

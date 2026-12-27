@@ -372,7 +372,13 @@ export default function HomePage() {
                   </div>
                   {narration && (
                     <div className={`space-y-2 rounded-xl border p-3 text-xs ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-[#F9FAFD]"}`}>
-                      {narration.audio_base64 && <audio controls className="w-full" src={`data:audio/wav;base64,${narration.audio_base64}`} />}
+                      {(narration.audio_url || narration.audio_base64) && (
+                        <audio
+                          controls
+                          className="w-full"
+                          src={narration.audio_url || `data:audio/wav;base64,${narration.audio_base64}`}
+                        />
+                      )}
                       <p className="leading-relaxed">{narration.translated_text}</p>
                     </div>
                   )}

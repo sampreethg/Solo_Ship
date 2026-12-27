@@ -69,6 +69,7 @@ export interface NarrateResponse {
   section_id: string;
   target_language: SupportedLanguage;
   translated_text: string;
+  audio_url?: string | null;
   audio_base64?: string | null;
   cached: boolean;
   mode: "live" | "mock";
