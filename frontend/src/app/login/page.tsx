@@ -34,8 +34,20 @@ export default function LoginPage() {
         }),
       });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setError(data.detail || "Authentication failed.");
+        const text = await res.text().catch(() => "");
+        let detail = "";
+        try {
+          const data = JSON.parse(text);
+          detail = data.detail || "";
+        } catch {
+          // Non-JSON response (e.g. HTML 500/404 from Vercel)
+        }
+        setError(
+          detail ||
+            `Authentication failed (HTTP ${res.status})${
+              text && text.length < 180 ? `: ${text}` : ""
+            }`
+        );
         return;
       }
       const data = await res.json();
