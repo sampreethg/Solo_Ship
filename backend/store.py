@@ -1,14 +1,102 @@
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Dict, List, Optional
 
 from backend.models import BookRecord, BookSection, RecallSession, UserProfile
 from backend.services.scoring import ReaderBookStats
 
+BOOKS_DIR = Path(__file__).resolve().parent / "books"
+
+_CATALOG = [
+    ("meditations", "Meditations", "Marcus Aurelius", "meditations.txt"),
+    ("the-art-of-war", "The Art of War", "Sun Tzu", "the_art_of_war.txt"),
+    ("the-prince", "The Prince", "Niccolò Machiavelli", "the_prince.txt"),
+    ("siddhartha", "Siddhartha", "Hermann Hesse", "siddhartha.txt"),
+    ("as-a-man-thinketh", "As a Man Thinketh", "James Allen", "as_a_man_thinketh.txt"),
+]
+
+_CHARS_PER_PAGE = 1800
+_SECTION_TARGET_CHARS = 1500
+_MAX_SECTIONS_PER_BOOK = 20
+
+
+def _strip_gutenberg(text: str) -> str:
+    start_match = re.search(
+        r"\*\*\*\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK.*?\*\*\*", text, re.I
+    )
+    end_match = re.search(
+        r"\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK.*?\*\*\*", text, re.I
+    )
+    start = start_match.end() if start_match else 0
+    end = end_match.start() if end_match else len(text)
+    return text[start:end].strip()
+
+
+def _load_book_from_file(
+    book_id: str, title: str, author: str, path: Path
+) -> Optional[BookRecord]:
+    if not path.exists():
+        return None
+
+    raw = path.read_text(encoding="utf-8", errors="ignore")
+    body = _strip_gutenberg(raw)
+    total_pages = max(12, len(body) // _CHARS_PER_PAGE)
+
+    paragraphs = [
+        re.sub(r"\s+", " ", p.strip())
+        for p in re.split(r"\r?\n\s*\r?\n", body)
+        if len(p.strip()) > 40
+    ]
+
+    chunks: List[str] = []
+    buf: List[str] = []
+    buf_len = 0
+    for p in paragraphs:
+        buf.append(p)
+        buf_len += len(p)
+        if buf_len >= _SECTION_TARGET_CHARS:
+            chunks.append("\n\n".join(buf))
+            buf = []
+            buf_len = 0
+            if len(chunks) >= _MAX_SECTIONS_PER_BOOK:
+                break
+    if buf and len(chunks) < _MAX_SECTIONS_PER_BOOK:
+        chunks.append("\n\n".join(buf))
+
+    if not chunks:
+        return None
+
+    pages_per_sec = max(1, total_pages // len(chunks))
+    sections: List[BookSection] = []
+    for idx, text_chunk in enumerate(chunks, start=1):
+        p_start = (idx - 1) * pages_per_sec + 1
+        p_end = min(total_pages, idx * pages_per_sec)
+        sections.append(
+            BookSection(
+                section_id=f"{book_id}-{idx}",
+                title=f"Section {idx}",
+                page_start=p_start,
+                page_end=max(p_start, p_end),
+                text=text_chunk,
+            )
+        )
+
+    return BookRecord(
+        book_id=book_id,
+        title=title,
+        author=author,
+        page_count=total_pages,
+        source_language="en-IN",
+        is_public_domain=True,
+        sections=sections,
+    )
+
 
 class ArenaStore:
-    """In-memory hackathon store pre-seeded with public-domain classics & demo readers."""
+    """Store backed by the real downloaded public-domain books in backend/books/."""
 
     def __init__(self) -> None:
         self.users: Dict[str, UserProfile] = {}
@@ -16,98 +104,13 @@ class ArenaStore:
         self.sessions: Dict[str, RecallSession] = {}
         # username -> book_id -> ReaderBookStats
         self.reader_book_stats: Dict[str, Dict[str, ReaderBookStats]] = {}
-        self._seed()
+        self._load_books()
 
-    def _seed(self) -> None:
-        meditations = BookRecord(
-            book_id="meditations",
-            title="Meditations (Selected Excerpts)",
-            author="Marcus Aurelius",
-            page_count=254,
-            source_language="en-IN",
-            is_public_domain=True,
-            sections=[
-                BookSection(
-                    section_id="med-1",
-                    title="Book II — On Morning Preparation",
-                    page_start=1,
-                    page_end=14,
-                    text=(
-                        "Begin each morning by telling thyself: I shall meet with the busybody, "
-                        "the ungrateful, arrogant, deceitful, envious, unsocial. All these things "
-                        "happen to them by reason of their ignorance of what is good and evil. "
-                        "We are made for cooperation, like feet, like hands, like eyelids, like the "
-                        "rows of the upper and lower teeth. To act against one another then is contrary "
-                        "to nature; and it is acting against one another to be vexed and to turn away."
-                    ),
-                ),
-                BookSection(
-                    section_id="med-2",
-                    title="Book IV — The Inner Citadel",
-                    page_start=15,
-                    page_end=32,
-                    text=(
-                        "Men seek retreats for themselves, houses in the country, sea-shores, and "
-                        "mountains. Nowhere either with more quiet or more freedom from trouble does "
-                        "a man retire than into his own soul. Constantly then give to thyself this "
-                        "retreat, and renew thyself; and let thy principles be brief and fundamental, "
-                        "which as soon as thou shalt recur to them, will be sufficient to cleanse the "
-                        "soul completely."
-                    ),
-                ),
-            ],
-        )
-
-        thirukkural = BookRecord(
-            book_id="thirukkural",
-            title="Thirukkural — Virtue & Learning",
-            author="Thiruvalluvar",
-            page_count=133,
-            source_language="en-IN",
-            is_public_domain=True,
-            sections=[
-                BookSection(
-                    section_id="tk-1",
-                    title="Chapter 40 — Learning (Kalvi)",
-                    page_start=1,
-                    page_end=10,
-                    text=(
-                        "Learn thoroughly all that should be learned; and after learning, live "
-                        "accordingly. Letters and numbers are the two eyes of living beings. "
-                        "Learning is the true imperishable wealth; all other possessions are not "
-                        "wealth at all. The more one digs into sandy soil, the more water flows; "
-                        "the more one learns, the more wisdom grows."
-                    ),
-                ),
-            ],
-        )
-
-        atomic_habits_note = BookRecord(
-            book_id="art-of-war",
-            title="The Art of War (Public Domain)",
-            author="Sun Tzu",
-            page_count=112,
-            source_language="en-IN",
-            is_public_domain=True,
-            sections=[
-                BookSection(
-                    section_id="aow-1",
-                    title="Chapter III — Attack by Stratagem",
-                    page_start=1,
-                    page_end=18,
-                    text=(
-                        "To fight and conquer in all your battles is not supreme excellence; "
-                        "supreme excellence consists in breaking the enemy's resistance without fighting. "
-                        "If you know the enemy and know yourself, you need not fear the result of a "
-                        "hundred battles. If you know yourself but not the enemy, for every victory "
-                        "gained you will also suffer a defeat."
-                    ),
-                ),
-            ],
-        )
-
-        for book in (meditations, thirukkural, atomic_habits_note):
-            self.books[book.book_id] = book
+    def _load_books(self) -> None:
+        for book_id, title, author, filename in _CATALOG:
+            record = _load_book_from_file(book_id, title, author, BOOKS_DIR / filename)
+            if record:
+                self.books[book_id] = record
 
     def get_or_create_user(self, username: str, preferred_language: str = "en-IN") -> UserProfile:
         key = username.strip()
@@ -144,7 +147,10 @@ class ArenaStore:
         verified: bool,
         prism_confidence: float,
     ) -> UserProfile:
-        user = self.get_or_create_user(username, self.users.get(username, UserProfile(username=username)).preferred_language)
+        user = self.get_or_create_user(
+            username,
+            self.users.get(username, UserProfile(username=username)).preferred_language,
+        )
         user_books = self.reader_book_stats.setdefault(username, {})
         existing: Optional[ReaderBookStats] = user_books.get(book.book_id)
 
@@ -168,7 +174,6 @@ class ArenaStore:
             prism_confidence=round(blended_conf, 4),
         )
 
-        # Recompute aggregate user profile
         all_stats = list(user_books.values())
         user.books_read = len(all_stats)
         user.verified_sessions = sum(s.verified_sessions for s in all_stats)
