@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 
 from backend.db.database import get_conn
 from backend.routes.auth import _verify_token
+from backend.services.scoring import overall_leaderboard, per_book_score
+from backend.store import store
 
 router = APIRouter(prefix="/api/rooms", tags=["rooms"])
 
@@ -244,3 +246,97 @@ async def respond_to_request(
         conn.commit()
 
     return {"status": new_status, "user_id": target_user_id}
+
+
+@router.get("/{room_id}/leaderboard")
+async def get_room_leaderboard(
+    room_id: str,
+    solo_ship_session: Optional[str] = Cookie(default=None),
+    authorization: Optional[str] = Header(default=None),
+) -> dict[str, object]:
+    """Return a ranked leaderboard scoped strictly to accepted members of a private room."""
+    user = _require_user(solo_ship_session, authorization)
+    with get_conn() as conn:
+        room = conn.execute(
+            "SELECT id, name, book_id FROM reading_rooms WHERE id = ? AND is_active = 1",
+            (room_id,),
+        ).fetchone()
+        if not room:
+            raise HTTPException(status_code=404, detail="Room not found.")
+
+        membership = conn.execute(
+            "SELECT status FROM room_members WHERE room_id = ? AND user_id = ?",
+            (room_id, user["sub"]),
+        ).fetchone()
+        if not membership or membership["status"] != "accepted":
+            raise HTTPException(status_code=403, detail="Only accepted members can view the room leaderboard.")
+
+        accepted_rows = conn.execute(
+            """
+            SELECT u.username
+            FROM room_members m
+            JOIN users u ON u.id = m.user_id
+            WHERE m.room_id = ? AND m.status = 'accepted'
+            """,
+            (room_id,),
+        ).fetchall()
+
+    usernames = [r["username"] for r in accepted_rows]
+    book_id = room["book_id"]
+
+    if book_id:
+        rows = []
+        for uname in usernames:
+            b_stats = store.reader_book_stats.get(uname, {}).get(book_id)
+            if b_stats:
+                rows.append(
+                    {
+                        "username": uname,
+                        "score": per_book_score(b_stats),
+                        "recall_accuracy": round(b_stats.recall_accuracy * 100.0, 1),
+                        "books_read": 1,
+                        "streak_days": b_stats.streak_days,
+                        "verified_sessions": b_stats.verified_sessions,
+                    }
+                )
+            else:
+                rows.append(
+                    {
+                        "username": uname,
+                        "score": 0.0,
+                        "recall_accuracy": 0.0,
+                        "books_read": 0,
+                        "streak_days": 0,
+                        "verified_sessions": 0,
+                    }
+                )
+        rows.sort(key=lambda r: (-float(r["score"]), -float(r["recall_accuracy"]), str(r["username"]).lower()))
+        for idx, row in enumerate(rows, start=1):
+            row["rank"] = idx
+    else:
+        stats_map = {uname: list(store.reader_book_stats.get(uname, {}).values()) for uname in usernames}
+        ranked = overall_leaderboard({k: v for k, v in stats_map.items() if v})
+        ranked_names = {r["username"] for r in ranked}
+        for uname in usernames:
+            if uname not in ranked_names:
+                ranked.append(
+                    {
+                        "rank": len(ranked) + 1,
+                        "username": uname,
+                        "score": 0.0,
+                        "recall_accuracy": 0.0,
+                        "books_read": 0,
+                        "streak_days": 0,
+                        "verified_sessions": 0,
+                    }
+                )
+        rows = ranked
+
+    return {
+        "room_id": room_id,
+        "room_name": room["name"],
+        "book_id": book_id,
+        "entries": rows,
+        "podium": rows[:3],
+        "total_members": len(rows),
+    }

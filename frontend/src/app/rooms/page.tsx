@@ -25,6 +25,15 @@ interface RoomMember {
   requested_at: string;
 }
 
+interface RoomLeaderboardEntry {
+  rank: number;
+  username: string;
+  score: number;
+  recall_accuracy: number;
+  streak_days: number;
+  verified_sessions: number;
+}
+
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "";
 
 export default function RoomsPage() {
@@ -32,6 +41,7 @@ export default function RoomsPage() {
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [selectedRoomId, setSelectedRoomId] = useState<string>("");
   const [members, setMembers] = useState<RoomMember[]>([]);
+  const [roomLb, setRoomLb] = useState<RoomLeaderboardEntry[]>([]);
   const [roomName, setRoomName] = useState("");
   const [bookId, setBookId] = useState("");
   const [copiedCode, setCopiedCode] = useState("");
@@ -60,16 +70,20 @@ export default function RoomsPage() {
   const loadMembers = async (roomId: string) => {
     if (!roomId) return;
     try {
-      const res = await fetch(`${API_BASE}/api/rooms/${roomId}/members`, {
-        credentials: "include",
-      });
-      if (!res.ok) {
-        setMembers([]);
-        return;
+      const [memRes, lbRes] = await Promise.all([
+        fetch(`${API_BASE}/api/rooms/${roomId}/members`, { credentials: "include" }),
+        fetch(`${API_BASE}/api/rooms/${roomId}/leaderboard`, { credentials: "include" }),
+      ]);
+      setMembers(memRes.ok ? ((await memRes.json()) as RoomMember[]) : []);
+      if (lbRes.ok) {
+        const lbData = await lbRes.json();
+        setRoomLb((lbData.entries || []) as RoomLeaderboardEntry[]);
+      } else {
+        setRoomLb([]);
       }
-      setMembers((await res.json()) as RoomMember[]);
     } catch {
       setMembers([]);
+      setRoomLb([]);
     }
   };
 
@@ -296,6 +310,39 @@ export default function RoomsPage() {
                     </p>
                   )}
                 </div>
+
+                {/* Room Leaderboard */}
+                {selectedRoom.status === "accepted" && (
+                  <div className="space-y-2 border-t border-slate-200/70 pt-4 dark:border-zinc-800">
+                    <h4 className={`text-xs font-semibold uppercase tracking-wider ${mutedText}`}>
+                      Room Leaderboard
+                    </h4>
+                    <div className="overflow-x-auto rounded-xl border border-slate-200/70 dark:border-zinc-800">
+                      <table className="w-full text-left text-xs">
+                        <thead className={darkMode ? "bg-zinc-950/70 text-zinc-400" : "bg-slate-50 text-slate-500"}>
+                          <tr>
+                            <th className="px-3 py-2 font-semibold">#</th>
+                            <th className="px-3 py-2 font-semibold">Reader</th>
+                            <th className="px-3 py-2 text-right font-semibold">Recall</th>
+                            <th className="px-3 py-2 text-right font-semibold">Score</th>
+                          </tr>
+                        </thead>
+                        <tbody className={darkMode ? "divide-y divide-zinc-800" : "divide-y divide-slate-100"}>
+                          {roomLb.map((e) => (
+                            <tr key={e.username}>
+                              <td className="px-3 py-2 tabular-nums text-slate-500">{e.rank}</td>
+                              <td className="px-3 py-2 font-medium">@{e.username}</td>
+                              <td className="px-3 py-2 text-right tabular-nums">{e.recall_accuracy}%</td>
+                              <td className="px-3 py-2 text-right font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
+                                {e.score}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className={`rounded-2xl border border-dashed p-10 text-center text-xs ${mutedText} ${darkMode ? "border-zinc-700" : "border-slate-300"}`}>
