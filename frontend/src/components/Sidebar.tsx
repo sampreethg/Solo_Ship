@@ -12,6 +12,7 @@ import {
   Settings,
   Swords,
   Trophy,
+  Users,
   X,
 } from "lucide-react";
 import { useApp } from "./AppProvider";
@@ -21,6 +22,7 @@ const NAV_ITEMS = [
   { href: "/", label: "Home", icon: Home },
   { href: "/library", label: "My Library", icon: BookOpen },
   { href: "/arena", label: "Arena", icon: Swords },
+  { href: "/rooms", label: "Rooms", icon: Users },
   { href: "/leaderboards", label: "Leaderboards", icon: Trophy },
   { href: "/badges", label: "Badges", icon: Award },
   { href: "/settings", label: "Settings", icon: Settings },

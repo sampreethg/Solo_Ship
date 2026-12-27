@@ -7,6 +7,7 @@ from backend.config import settings
 from backend.db.database import init_db
 from backend.routes.arena import router as arena_router
 from backend.routes.auth import router as auth_router
+from backend.routes.rooms import router as rooms_router
 
 init_db()
 
@@ -26,6 +27,7 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(arena_router)
+app.include_router(rooms_router)
 
 
 @app.get("/health")

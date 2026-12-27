@@ -102,6 +102,30 @@ CREATE TABLE IF NOT EXISTS user_overall_stats (
     overall_range     TEXT NOT NULL DEFAULT 'starter',
     updated_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS reading_rooms (
+    id                TEXT PRIMARY KEY,
+    name              TEXT NOT NULL,
+    owner_user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    invite_code       TEXT UNIQUE NOT NULL,
+    book_id           TEXT REFERENCES books(id) ON DELETE SET NULL,
+    is_active         INTEGER NOT NULL DEFAULT 1,
+    created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS room_members (
+    id                TEXT PRIMARY KEY,
+    room_id           TEXT NOT NULL REFERENCES reading_rooms(id) ON DELETE CASCADE,
+    user_id           TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role              TEXT NOT NULL DEFAULT 'member',
+    status            TEXT NOT NULL DEFAULT 'pending',
+    requested_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    approved_at       TEXT,
+    UNIQUE (room_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_rooms_invite_code ON reading_rooms (invite_code);
+CREATE INDEX IF NOT EXISTS idx_room_members_status ON room_members (room_id, status);
 """
 
 
