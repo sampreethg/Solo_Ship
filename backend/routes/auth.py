@@ -87,11 +87,14 @@ def _verify_token(token: str) -> Optional[dict]:
 
 
 def _set_cookie(response: Response, token: str) -> None:
+    is_prod = bool(os.getenv("VERCEL"))
     response.set_cookie(
         key=_COOKIE_NAME,
         value=token,
         httponly=True,
         samesite="lax",
+        secure=is_prod,
+        path="/",
         max_age=_TOKEN_TTL_SECONDS,
     )
 
@@ -180,7 +183,7 @@ async def login(payload: AuthRequest, response: Response) -> AuthUserResponse:
 
 @router.post("/logout")
 async def logout(response: Response) -> dict[str, str]:
-    response.delete_cookie(key=_COOKIE_NAME)
+    response.delete_cookie(key=_COOKIE_NAME, path="/")
     return {"status": "logged_out"}
 
 
