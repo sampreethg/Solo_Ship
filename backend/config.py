@@ -14,7 +14,8 @@ class Settings:
     sarvam_llm_model: str = os.getenv("SARVAM_LLM_MODEL", "sarvam-105b")
     sarvam_prism_model: str = os.getenv("SARVAM_PRISM_MODEL", "sarvam-prism")
     sarvam_tts_model: str = os.getenv("SARVAM_TTS_MODEL", "bulbul:v2")
-    audio_cache_dir: Path = Path(os.getenv("AUDIO_CACHE_DIR", str(BASE_DIR.parent / "audio_cache")))
+    _default_audio_dir = "/tmp/audio_cache" if os.getenv("VERCEL") else str(BASE_DIR.parent / "audio_cache")
+    audio_cache_dir: Path = Path(os.getenv("AUDIO_CACHE_DIR", _default_audio_dir))
     allowed_origins: list[str] = [
         origin.strip()
         for origin in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
@@ -27,4 +28,7 @@ class Settings:
 
 
 settings = Settings()
-settings.audio_cache_dir.mkdir(parents=True, exist_ok=True)
+try:
+    settings.audio_cache_dir.mkdir(parents=True, exist_ok=True)
+except OSError:
+    pass
