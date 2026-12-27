@@ -7,6 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AppProvider";
 import { LeaderboardPanel } from "@/components/LeaderboardPanel";
 import { ProgressBar } from "@/components/ProgressBar";
+import { PublicHome } from "@/components/PublicHome";
 
 type WorkspaceTab = "Read" | "Active Recall" | "Audio Narration" | "Insights";
 const WORKSPACE_TABS: WorkspaceTab[] = ["Read", "Active Recall", "Audio Narration", "Insights"];
@@ -15,6 +16,8 @@ const SPARKLINE_BARS = [35, 55, 42, 70, 62, 85, 92];
 export default function HomePage() {
   const {
     profile,
+    isAuthenticated,
+    authChecked,
     books,
     selectedBookId,
     setSelectedBookId,
@@ -146,6 +149,10 @@ export default function HomePage() {
       setLoadingSubmit(false);
     }
   };
+
+  if (!authChecked || !isAuthenticated) {
+    return <PublicHome />;
+  }
 
   return (
     <AppShell>

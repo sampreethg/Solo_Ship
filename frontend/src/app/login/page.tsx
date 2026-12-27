@@ -161,6 +161,13 @@ export default function LoginPage() {
               : "Sign In"}
           </button>
         </form>
+
+        <p className="mt-5 text-center text-xs text-slate-500">
+          New here?{" "}
+          <a href="/welcome" className="font-semibold text-indigo-600 hover:underline">
+            See who it’s for & how to use ShelfMind →
+          </a>
+        </p>
       </div>
     </div>
   );
