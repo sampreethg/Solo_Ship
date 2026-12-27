@@ -185,24 +185,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "";
         const meRes = await fetch(`${apiBase}/api/auth/me`, { credentials: "include" });
+        let activeUsername = "";
+        let activeLang: SupportedLanguage = "en-IN";
         if (meRes.ok) {
+          const meData = await meRes.json();
           setIsAuthenticated(true);
+          activeUsername = meData.username || "";
+          if (meData.preferred_lang === "ta") activeLang = "ta-IN";
+          else if (meData.preferred_lang === "hi") activeLang = "hi-IN";
+          else activeLang = "en-IN";
+          setLanguage(activeLang);
         }
         const [list, user] = await Promise.all([
           api.listBooks(),
-          api.createSession("BookVoyager", "en-IN"),
+          activeUsername ? api.createSession(activeUsername, activeLang) : Promise.resolve(null),
         ]);
         if (list.length > 0) {
           const mapped: LibraryBook[] = list.map((b, i) => ({
             ...b,
-            progress: i === 0 ? 42 : i === 1 ? 100 : 65,
-            status: i === 1 ? "Completed" : "Reading",
+            progress: 0,
+            status: "New",
             coverGradient: GRADIENTS[i % GRADIENTS.length],
           }));
           setBooks(mapped);
           setSelectedBookId(mapped[0].book_id);
         }
-        setProfile(user);
+        if (user) {
+          setProfile(user);
+        }
         setOffline(false);
       } catch {
         setOffline(true);
