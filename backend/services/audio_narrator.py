@@ -125,9 +125,24 @@ async def _translate_text(text: str, source_language: str, target_language: str)
     return f"[{lang_name} preview — set SARVAM_API_KEY for live translation] {text}"
 
 
+def _trim_to_tts_limit(text: str, max_chars: int = 480) -> str:
+    cleaned = " ".join(text.split())
+    if len(cleaned) <= max_chars:
+        return cleaned
+    snippet = cleaned[:max_chars]
+    last_end = max(snippet.rfind(". "), snippet.rfind("! "), snippet.rfind("? "))
+    if last_end > 120:
+        return snippet[: last_end + 1]
+    return snippet.rsplit(" ", 1)[0]
+
+
 async def _synthesize_bulbul(text: str, target_language: str, speaker: str) -> Tuple[str | None, str]:
     if not settings.has_sarvam_key:
         return None, "mock"
+
+    # Map deprecated bulbul:v2 speakers to valid bulbul:v3 voices
+    safe_speaker = "priya" if not speaker or speaker == "anushka" else speaker
+    tts_input = _trim_to_tts_limit(text, max_chars=480)
 
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
@@ -138,9 +153,9 @@ async def _synthesize_bulbul(text: str, target_language: str, speaker: str) -> T
                     "Content-Type": "application/json",
                 },
                 json={
-                    "inputs": [text[:1000]],
+                    "inputs": [tts_input],
                     "target_language_code": target_language,
-                    "speaker": speaker,
+                    "speaker": safe_speaker,
                     "model": settings.sarvam_tts_model,
                 },
             )
@@ -159,7 +174,7 @@ async def narrate_section(
     section: BookSection,
     source_language: SupportedLanguage,
     target_language: SupportedLanguage,
-    speaker: str = "anushka",
+    speaker: str = "priya",
 ) -> NarrateResponse:
     """Return cached (Supabase signed URL or local disk) or freshly synthesized narration."""
     key = _cache_key(book_id, section.section_id, target_language, speaker)

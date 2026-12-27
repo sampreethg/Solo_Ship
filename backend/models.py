@@ -119,7 +119,7 @@ class NarrateRequest(BaseModel):
     book_id: str
     section_id: str
     target_language: SupportedLanguage = "en-IN"
-    speaker: str = "anushka"
+    speaker: str = "priya"
 
 
 class NarrateResponse(BaseModel):
