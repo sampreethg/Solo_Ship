@@ -119,6 +119,7 @@ interface AppContextValue {
   darkMode: boolean;
   setDarkMode: (v: boolean) => void;
   books: LibraryBook[];
+  addBook: (book: BookRecord) => void;
   selectedBookId: string;
   setSelectedBookId: (id: string) => void;
   offline: boolean;
@@ -235,6 +236,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const addBook = (book: BookRecord) => {
+    const mapped: LibraryBook = {
+      ...book,
+      progress: 0,
+      status: "New",
+      coverGradient: GRADIENTS[Math.floor(Math.random() * GRADIENTS.length)],
+    };
+    setBooks((prev) => [mapped, ...prev]);
+    setSelectedBookId(book.book_id);
+  };
+
   return (
     <AppContext.Provider
       value={{
@@ -254,6 +266,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         darkMode,
         setDarkMode,
         books,
+        addBook,
         selectedBookId,
         setSelectedBookId,
         offline,

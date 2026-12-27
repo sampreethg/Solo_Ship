@@ -138,6 +138,17 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  ingestBookPdf: async (formData: FormData): Promise<BookRecord> => {
+    const res = await fetch(`${API_BASE}/api/books/ingest/pdf`, {
+      method: "POST",
+      body: formData,
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(errText || `Upload failed: ${res.status}`);
+    }
+    return res.json() as Promise<BookRecord>;
+  },
   generateRecall: (payload: {
     username: string;
     book_id: string;
