@@ -124,7 +124,9 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ username, preferred_language }),
     }),
-  listBooks: () => apiFetch<BookRecord[]>("/api/books"),
+  listBooks: () => apiFetch<BookRecord[]>("/api/books?include_text=false"),
+  getBookSection: (bookId: string, sectionId: string) =>
+    apiFetch<BookSection>(`/api/books/${bookId}/sections/${sectionId}`),
   ingestBookText: (payload: {
     title: string;
     author?: string;

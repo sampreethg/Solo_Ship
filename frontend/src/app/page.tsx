@@ -39,6 +39,8 @@ export default function HomePage() {
   const [overallBoard, setOverallBoard] = useState<LeaderboardResponse | null>(null);
 
   const [narration, setNarration] = useState<NarrateResponse | null>(null);
+  const [sectionText, setSectionText] = useState<string>("");
+  const [loadingSection, setLoadingSection] = useState(false);
   const [loadingNarrate, setLoadingNarrate] = useState(false);
   const [recallSession, setRecallSession] = useState<RecallSession | null>(null);
   const [recallResult, setRecallResult] = useState<RecallSubmitResponse | null>(null);
@@ -77,6 +79,34 @@ export default function HomePage() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedBookId]);
+
+  useEffect(() => {
+    if (!selectedBook || !currentSection) {
+      setSectionText("");
+      return;
+    }
+    if (currentSection.text) {
+      setSectionText(currentSection.text);
+      return;
+    }
+    let cancelled = false;
+    setLoadingSection(true);
+    api
+      .getBookSection(selectedBook.book_id, currentSection.section_id)
+      .then((sec) => {
+        if (!cancelled) setSectionText(sec.text || "");
+      })
+      .catch(() => {
+        if (!cancelled) setSectionText("");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSection(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedBook?.book_id, currentSection?.section_id]);
 
   const handleNarrate = async () => {
     if (!selectedBook || !currentSection) return;
@@ -277,7 +307,7 @@ export default function HomePage() {
                           className={`leading-relaxed ${expanded ? "min-h-[160px]" : ""} ${darkMode ? "text-slate-200" : "text-slate-700"}`}
                           style={{ fontSize: `${fontScale}px` }}
                         >
-                          {currentSection?.text}
+                          {loadingSection ? "Loading section…" : sectionText || currentSection?.text}
                         </p>
                         <div
                           aria-hidden="true"

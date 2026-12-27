@@ -42,9 +42,35 @@ async def create_or_join_session(payload: SessionCreateRequest) -> UserProfile:
 
 
 @router.get("/books", response_model=List[BookRecord])
-async def list_books() -> List[BookRecord]:
-    """List available public-domain and ingested books."""
-    return list(store.books.values())
+async def list_books(include_text: bool = True) -> List[BookRecord]:
+    """List available public-domain and ingested books.
+
+    Pass include_text=false for fast mobile catalog loading (~2KB payload)
+    and fetch individual sections via GET /api/books/{book_id}/sections/{section_id}.
+    """
+    books = list(store.books.values())
+    if include_text:
+        return books
+    return [
+        b.model_copy(
+            update={
+                "sections": [s.model_copy(update={"text": ""}) for s in b.sections]
+            }
+        )
+        for b in books
+    ]
+
+
+@router.get("/books/{book_id}/sections/{section_id}")
+async def get_book_section(book_id: str, section_id: str) -> dict[str, object]:
+    """Fetch a single section's text on demand (fast on mobile + anti-bulk-download)."""
+    book = store.books.get(book_id)
+    if not book:
+        raise HTTPException(status_code=404, detail="Book not found.")
+    section = next((s for s in book.sections if s.section_id == section_id), None)
+    if not section:
+        raise HTTPException(status_code=404, detail="Section not found.")
+    return section.model_dump()
 
 
 @router.post("/books/ingest", response_model=BookRecord)
