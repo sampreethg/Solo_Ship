@@ -108,7 +108,8 @@ export default function RoomsPage() {
         body: JSON.stringify({ name: roomName.trim(), book_id: bookId || null }),
       });
       if (!res.ok) {
-        setMsg("Could not create room. Make sure you are signed in.");
+        const errData = await res.json().catch(() => ({}));
+        setMsg(errData.detail || `Could not create room (HTTP ${res.status}).`);
         return;
       }
       const created = (await res.json()) as RoomSummary;

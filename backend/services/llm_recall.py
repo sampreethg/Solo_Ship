@@ -117,13 +117,66 @@ async def generate_recall_questions(
     return _fallback_questions(book, section, num_questions)
 
 
+def _grade_with_sarvam_105b(
+    question_prompt: str,
+    reference_excerpt: str,
+    user_answer: str,
+) -> tuple[float, str, str] | None:
+    """Semantically grade a user's recall answer with Sarvam 105B.
+
+    Returns (score_0_to_1, feedback, citation_quote) or None on failure.
+    """
+    if not settings.has_sarvam_key or not user_answer.strip():
+        return None
+    try:
+        from sarvamai import SarvamAI
+
+        client = SarvamAI(api_subscription_key=settings.sarvam_api_key)
+        resp = client.chat.completions(
+            model=settings.sarvam_llm_model,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You are a fair, grounded reading-recall grader. Compare the user's answer "
+                        "strictly against the reference excerpt. Return ONLY a valid JSON object with "
+                        "keys: score (decimal 0.0 to 1.0), feedback (1 concise coaching sentence), "
+                        "and citation_quote (short exact quote from the excerpt)."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": (
+                        f"Question: {question_prompt}\n"
+                        f"Reference Excerpt: {reference_excerpt}\n"
+                        f"User Answer: {user_answer}"
+                    ),
+                },
+            ],
+            temperature=0.1,
+        )
+        content = (resp.choices[0].message.content or "").strip()
+        if content.startswith("```"):
+            content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content).strip()
+        parsed = json.loads(content)
+        score = round(max(0.0, min(1.0, float(parsed.get("score", 0.0)))), 2)
+        feedback = str(parsed.get("feedback", "")).strip()
+        quote = str(parsed.get("citation_quote", "")).strip()
+        if feedback:
+            return score, feedback, quote
+    except Exception:
+        return None
+    return None
+
+
 async def grade_recall_answers(
     book: BookRecord,
     questions: List[RecallQuestion],
     answers: List[RecallAnswerItem],
 ) -> Tuple[List[QuestionGrade], float, float]:
-    """Grade user answers against grounded section citations.
+    """Grade user answers against grounded section citations using Sarvam 105B + Prism.
 
+    Falls back to a fast keyword/depth heuristic if the live call fails or times out.
     Returns (grades, session_accuracy_0_to_1, overall_prism_confidence).
     """
     answer_map = {a.question_id: a.answer.strip() for a in answers}
@@ -137,14 +190,34 @@ async def grade_recall_answers(
         if section:
             citation += f" (pp. {section.page_start}-{section.page_end})"
 
-        # Keyword & length grounding heuristic (used in fallback or to verify live model)
-        ans_lower = user_ans.lower()
-        kw_hits = sum(1 for kw in q.expected_keywords if kw.lower() in ans_lower)
-        kw_ratio = kw_hits / max(1, len(q.expected_keywords))
-        word_count = len(user_ans.split())
-        depth_factor = min(1.0, word_count / 18.0)
+        live_grade = _grade_with_sarvam_105b(
+            question_prompt=q.prompt,
+            reference_excerpt=q.reference_excerpt or (section.text[:450] if section else ""),
+            user_answer=user_ans,
+        )
 
-        score = round(max(0.15 if word_count >= 3 else 0.0, min(1.0, 0.55 * kw_ratio + 0.45 * depth_factor)), 2)
+        if live_grade is not None:
+            score, feedback, quote = live_grade
+            if quote:
+                citation += f' — "{quote}"'
+        else:
+            # Fast keyword & length fallback when offline or live call fails
+            ans_lower = user_ans.lower()
+            kw_hits = sum(1 for kw in q.expected_keywords if kw.lower() in ans_lower)
+            kw_ratio = kw_hits / max(1, len(q.expected_keywords))
+            word_count = len(user_ans.split())
+            depth_factor = min(1.0, word_count / 18.0)
+
+            score = round(
+                max(0.15 if word_count >= 3 else 0.0, min(1.0, 0.55 * kw_ratio + 0.45 * depth_factor)),
+                2,
+            )
+            if score >= 0.8:
+                feedback = "Strong grounded recall! You captured the core concept clearly."
+            elif score >= 0.5:
+                feedback = "Solid start. Add one more specific detail from the excerpt to strengthen retention."
+            else:
+                feedback = "Review this section briefly and try restating the main idea in your own words."
 
         conf = await calibrate_confidence(
             question_prompt=q.prompt,
@@ -152,13 +225,6 @@ async def grade_recall_answers(
             reference_excerpt=q.reference_excerpt,
             difficulty=q.difficulty,
         )
-
-        if score >= 0.8:
-            feedback = "Strong grounded recall! You captured the core concept clearly."
-        elif score >= 0.5:
-            feedback = "Solid start. Add one more specific detail from the excerpt to strengthen retention."
-        else:
-            feedback = "Review this section briefly and try restating the main idea in your own words."
 
         grades.append(
             QuestionGrade(

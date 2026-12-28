@@ -24,7 +24,8 @@ from backend.models import (
 from backend.services.audio_narrator import narrate_section
 from backend.services.document_ai import extract_sections_from_pdf, extract_sections_from_text
 from backend.services.llm_recall import generate_recall_questions, grade_recall_answers
-from backend.services.scoring import overall_leaderboard, per_book_score
+from backend.db.database import get_conn
+from backend.services.scoring import ReaderBookStats, overall_leaderboard, per_book_score
 from backend.store import store
 
 router = APIRouter(prefix="/api", tags=["arena"])
@@ -159,6 +160,142 @@ async def recall_generate(payload: RecallGenerateRequest) -> RecallSession:
     return session
 
 
+def _persist_book_progress(
+    username: str,
+    book: BookRecord,
+    b_stats: ReaderBookStats,
+    b_score: float,
+) -> None:
+    """Persist per-book score and recompute overall snapshot in Postgres/SQLite."""
+    try:
+        with get_conn() as conn:
+            u_row = conn.execute(
+                "SELECT id FROM users WHERE lower(username) = lower(?)",
+                (username,),
+            ).fetchone()
+            if not u_row:
+                return
+            user_id = str(u_row["id"])
+
+            b_row = conn.execute("SELECT id FROM books WHERE id = ?", (book.book_id,)).fetchone()
+            if not b_row:
+                conn.execute(
+                    """
+                    INSERT INTO books (id, title, author, license_tag, total_pages, total_chapters, scale_factor)
+                    VALUES (?, ?, ?, 'public_domain', ?, ?, 1.0)
+                    """,
+                    (book.book_id, book.title, book.author, book.page_count, max(1, len(book.sections))),
+                )
+
+            existing = conn.execute(
+                "SELECT id FROM user_book_progress WHERE user_id = ? AND book_id = ?",
+                (user_id, book.book_id),
+            ).fetchone()
+            acc_pct = round(b_stats.recall_accuracy * 100.0, 2)
+            if existing:
+                conn.execute(
+                    """
+                    UPDATE user_book_progress
+                    SET test_mark = ?, tests_taken = ?, book_score = ?, weighted_score = ?
+                    WHERE id = ?
+                    """,
+                    (acc_pct, b_stats.verified_sessions, b_score, b_score, str(existing["id"])),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO user_book_progress
+                        (id, user_id, book_id, pages_read, chapters_done, test_mark, tests_taken, book_score, weighted_score)
+                    VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(uuid.uuid4()),
+                        user_id,
+                        book.book_id,
+                        book.page_count,
+                        acc_pct,
+                        b_stats.verified_sessions,
+                        b_score,
+                        b_score,
+                    ),
+                )
+
+            # Recompute user_overall_stats from all books for this user
+            all_rows = conn.execute(
+                """
+                SELECT p.book_id, p.pages_read, p.test_mark, p.tests_taken, p.book_score
+                FROM user_book_progress p
+                WHERE p.user_id = ?
+                """,
+                (user_id,),
+            ).fetchall()
+            if all_rows:
+                books_count = len(all_rows)
+                total_pages = sum(int(r["pages_read"] or 0) for r in all_rows)
+                avg_mark = round(sum(float(r["test_mark"] or 0.0) for r in all_rows) / books_count, 2)
+                sorted_scores = sorted((float(r["book_score"] or 0.0) for r in all_rows), reverse=True)
+                overall_val = round(sum(s * (0.82 ** idx) for idx, s in enumerate(sorted_scores)), 2)
+                o_exists = conn.execute(
+                    "SELECT user_id FROM user_overall_stats WHERE user_id = ?",
+                    (user_id,),
+                ).fetchone()
+                if o_exists:
+                    conn.execute(
+                        """
+                        UPDATE user_overall_stats
+                        SET books_completed = ?, total_pages_read = ?, avg_test_mark = ?, overall_score = ?
+                        WHERE user_id = ?
+                        """,
+                        (books_count, total_pages, avg_mark, overall_val, user_id),
+                    )
+                else:
+                    conn.execute(
+                        """
+                        INSERT INTO user_overall_stats
+                            (user_id, books_completed, total_pages_read, avg_test_mark, overall_score)
+                        VALUES (?, ?, ?, ?, ?)
+                        """,
+                        (user_id, books_count, total_pages, avg_mark, overall_val),
+                    )
+            conn.commit()
+    except Exception:
+        # Keep recall submission resilient if DB is temporarily unreachable
+        pass
+
+
+def _load_leaderboard_stats_from_db() -> dict[str, dict[str, ReaderBookStats]]:
+    """Single source of truth for both Per-Book and Overall leaderboards."""
+    merged: dict[str, dict[str, ReaderBookStats]] = {
+        uname: dict(bmap) for uname, bmap in store.reader_book_stats.items()
+    }
+    try:
+        with get_conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT u.username, u.streak_days, p.book_id, p.test_mark, p.tests_taken, b.total_pages
+                FROM user_book_progress p
+                JOIN users u ON u.id = p.user_id
+                LEFT JOIN books b ON b.id = p.book_id
+                """
+            ).fetchall()
+        for r in rows:
+            uname = str(r["username"])
+            bid = str(r["book_id"])
+            pages = int(r["total_pages"] or (store.books[bid].page_count if bid in store.books else 120))
+            merged.setdefault(uname, {})[bid] = ReaderBookStats(
+                username=uname,
+                book_id=bid,
+                page_count=pages,
+                recall_accuracy=float(r["test_mark"] or 0.0) / 100.0,
+                verified_sessions=int(r["tests_taken"] or 0),
+                streak_days=int(r["streak_days"] or 1),
+                prism_confidence=0.88,
+            )
+    except Exception:
+        pass
+    return merged
+
+
 @router.post("/recall/submit", response_model=RecallSubmitResponse)
 async def recall_submit(payload: RecallSubmitRequest) -> RecallSubmitResponse:
     """Grade submitted answers, update reader stats, and return calibrated feedback."""
@@ -190,6 +327,7 @@ async def recall_submit(payload: RecallSubmitRequest) -> RecallSubmitResponse:
     )
     b_stats = store.reader_book_stats[session.username][book.book_id]
     b_score = per_book_score(b_stats)
+    _persist_book_progress(session.username, book, b_stats, b_score)
 
     return RecallSubmitResponse(
         session_id=session.session_id,
@@ -206,23 +344,23 @@ async def recall_submit(payload: RecallSubmitRequest) -> RecallSubmitResponse:
 
 @router.get("/leaderboards/book/{book_id}", response_model=LeaderboardResponse)
 async def get_book_leaderboard(book_id: str) -> LeaderboardResponse:
-    """Return the ranked leaderboard for a single book."""
+    """Return the ranked leaderboard for a single book (DB-backed single source of truth)."""
     book = store.books.get(book_id)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found.")
 
+    all_stats = _load_leaderboard_stats_from_db()
     raw_rows = []
-    for username, books_map in store.reader_book_stats.items():
+    for username, books_map in all_stats.items():
         stats = books_map.get(book_id)
         if not stats:
             continue
-        profile = store.users.get(username)
         raw_rows.append(
             {
                 "username": username,
                 "score": per_book_score(stats),
                 "recall_accuracy": round(stats.recall_accuracy * 100.0, 1),
-                "books_read": profile.books_read if profile else len(books_map),
+                "books_read": len(books_map),
                 "streak_days": stats.streak_days,
                 "verified_sessions": stats.verified_sessions,
                 "book_id": book_id,
@@ -254,10 +392,11 @@ async def get_book_leaderboard(book_id: str) -> LeaderboardResponse:
 
 @router.get("/leaderboards/overall", response_model=LeaderboardResponse)
 async def get_overall_leaderboard() -> LeaderboardResponse:
-    """Return the overall weighted leaderboard across all books."""
+    """Return the overall weighted leaderboard across all books (DB-backed single source of truth)."""
+    all_stats = _load_leaderboard_stats_from_db()
     stats_by_reader = {
         username: list(books_map.values())
-        for username, books_map in store.reader_book_stats.items()
+        for username, books_map in all_stats.items()
     }
     raw_rows = overall_leaderboard(stats_by_reader)
     entries = [LeaderboardEntry(**row) for row in raw_rows]
