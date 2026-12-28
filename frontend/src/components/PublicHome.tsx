@@ -148,7 +148,7 @@ export function PublicHome() {
               <ShelfMindLogo size={30} />
             </motion.div>
             <div className="flex items-baseline gap-2.5">
-              <span className="text-sm font-semibold tracking-tight text-white">
+              <span className="font-display text-sm font-semibold tracking-tight text-white">
                 ShelfMind
               </span>
               <span className="hidden text-[11px] tracking-wide text-zinc-500 sm:inline">
@@ -195,7 +195,7 @@ export function PublicHome() {
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-              className="text-4xl font-semibold leading-[1.06] tracking-[-0.03em] text-white sm:text-6xl lg:text-7xl"
+              className="font-display text-4xl font-semibold leading-[1.05] tracking-[-0.03em] text-white sm:text-6xl lg:text-7xl"
             >
               Read more books.
               <br />
@@ -255,7 +255,7 @@ export function PublicHome() {
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-400">
               How it works
             </p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-4xl">
+            <h2 className="font-display mt-2 text-2xl font-semibold tracking-tight text-white sm:text-4xl">
               Read. Recall. Rise.
             </h2>
           </motion.div>
@@ -289,7 +289,7 @@ export function PublicHome() {
                       {item.phase}
                     </span>
                   </div>
-                  <h3 className="mt-6 text-lg font-semibold tracking-tight text-white">
+                  <h3 className="font-display mt-6 text-lg font-semibold tracking-tight text-white">
                     {item.title}
                   </h3>
                   <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">
@@ -313,7 +313,7 @@ export function PublicHome() {
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-400">
               Built for
             </p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-4xl">
+            <h2 className="font-display mt-2 text-2xl font-semibold tracking-tight text-white sm:text-4xl">
               Designed for readers who want ideas to stick
             </h2>
           </motion.div>
@@ -338,7 +338,7 @@ export function PublicHome() {
                     </span>
                   </div>
                   <div className="mt-8">
-                    <h3 className="text-lg font-semibold tracking-tight text-white">
+                    <h3 className="font-display text-lg font-semibold tracking-tight text-white">
                       {title}
                     </h3>
                     <p className="mt-2 max-w-md text-sm leading-relaxed text-zinc-400">
@@ -363,7 +363,7 @@ export function PublicHome() {
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-400">
               Platform
             </p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-4xl">
+            <h2 className="font-display mt-2 text-2xl font-semibold tracking-tight text-white sm:text-4xl">
               Thoughtful AI under the hood
             </h2>
           </motion.div>
@@ -391,7 +391,7 @@ export function PublicHome() {
                   </div>
                 </div>
                 <div className="mt-6">
-                  <h3 className="text-base font-semibold tracking-tight text-white">
+                  <h3 className="font-display text-base font-semibold tracking-tight text-white">
                     {title}
                   </h3>
                   <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">
@@ -412,7 +412,7 @@ export function PublicHome() {
             transition={{ duration: 0.5 }}
             className="relative overflow-hidden rounded-3xl border border-white/12 bg-gradient-to-br from-white/[0.07] via-[#0B0B10]/85 to-indigo-950/55 px-8 py-14 text-center backdrop-blur-2xl sm:px-14"
           >
-            <h2 className="mx-auto max-w-xl text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+            <h2 className="font-display mx-auto max-w-xl text-3xl font-semibold tracking-tight text-white sm:text-4xl">
               Begin your next chapter anonymously.
             </h2>
             <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-zinc-400">
