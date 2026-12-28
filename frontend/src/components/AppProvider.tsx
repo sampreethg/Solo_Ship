@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { MotionConfig } from "framer-motion";
 import { api, BookRecord, SupportedLanguage, UserProfile } from "@/lib/api";
 
 export interface LibraryBook extends BookRecord {
@@ -273,7 +274,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         refreshProfile: setProfile,
       }}
     >
-      {children}
+      <MotionConfig reducedMotion="user">{children}</MotionConfig>
     </AppContext.Provider>
   );
 }

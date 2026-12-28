@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, XCircle, ArrowRight, RotateCcw } from "lucide-react";
 import { api, RecallSession, RecallSubmitResponse } from "@/lib/api";
 import { AppShell } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
 import { ProgressBar } from "@/components/ProgressBar";
 import { useApp } from "@/components/AppProvider";
+import { ConfettiBurst, CountUp } from "@/components/MotionPrimitives";
 
 type Difficulty = "Easy" | "Medium" | "Hard";
 
@@ -239,26 +241,36 @@ export default function ArenaPage() {
               />
             </div>
 
-            <h2 className="mb-4 text-lg font-bold leading-snug">
-              {currentQuestion.prompt}
-            </h2>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={currentQuestion.question_id}
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -24 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <h2 className="mb-4 text-lg font-bold leading-snug">
+                  {currentQuestion.prompt}
+                </h2>
 
-            <textarea
-              rows={4}
-              value={answers[currentQuestion.question_id] || ""}
-              onChange={(e) =>
-                setAnswers((prev) => ({
-                  ...prev,
-                  [currentQuestion.question_id]: e.target.value,
-                }))
-              }
-              placeholder="Write your recall in your own words..."
-              className={`w-full rounded-xl border p-3.5 text-sm outline-none focus:border-[#352972] ${
-                darkMode
-                  ? "border-slate-700 bg-slate-950 text-white"
-                  : "border-slate-200 bg-[#F9FAFD] text-slate-900"
-              }`}
-            />
+                <textarea
+                  rows={4}
+                  value={answers[currentQuestion.question_id] || ""}
+                  onChange={(e) =>
+                    setAnswers((prev) => ({
+                      ...prev,
+                      [currentQuestion.question_id]: e.target.value,
+                    }))
+                  }
+                  placeholder="Write your recall in your own words..."
+                  className={`w-full rounded-xl border p-3.5 text-sm outline-none focus:border-indigo-500 ${
+                    darkMode
+                      ? "border-slate-700 bg-slate-950 text-white"
+                      : "border-slate-200 bg-[#F9FAFD] text-slate-900"
+                  }`}
+                />
+              </motion.div>
+            </AnimatePresence>
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <button
@@ -300,13 +312,19 @@ export default function ArenaPage() {
 
         {/* Completion Summary */}
         {result && (
-          <div className="space-y-4">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ type: "spring", stiffness: 260, damping: 22 }}
+            className="space-y-4"
+          >
+            <ConfettiBurst trigger={result.session_accuracy >= 60} />
             <div className={`rounded-2xl border p-6 shadow-[0_2px_12px_rgba(30,22,69,0.05)] ${cardBg}`}>
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/70 pb-4 dark:border-slate-800">
                 <div>
                   <p className={`text-xs font-medium ${mutedText}`}>Session Complete</p>
                   <h2 className="text-3xl font-extrabold tabular-nums">
-                    {result.session_accuracy}% Accuracy
+                    <CountUp value={result.session_accuracy} suffix="%" /> Accuracy
                   </h2>
                 </div>
                 <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
@@ -354,7 +372,7 @@ export default function ArenaPage() {
                 <span>Start Another Challenge</span>
               </button>
             </div>
-          </div>
+          </motion.div>
         )}
       </div>
     </AppShell>

@@ -2,12 +2,14 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion } from "framer-motion";
 import { api, LeaderboardResponse, NarrateResponse, RecallSession, RecallSubmitResponse } from "@/lib/api";
 import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AppProvider";
 import { LeaderboardPanel } from "@/components/LeaderboardPanel";
 import { ProgressBar } from "@/components/ProgressBar";
 import { PublicHome } from "@/components/PublicHome";
+import { AudioWave, ConfettiBurst, CountUp, FloatingParticles } from "@/components/MotionPrimitives";
 
 type WorkspaceTab = "Read" | "Active Recall" | "Audio Narration" | "Insights";
 const WORKSPACE_TABS: WorkspaceTab[] = ["Read", "Active Recall", "Audio Narration", "Insights"];
@@ -42,6 +44,8 @@ export default function HomePage() {
   const [sectionText, setSectionText] = useState<string>("");
   const [loadingSection, setLoadingSection] = useState(false);
   const [loadingNarrate, setLoadingNarrate] = useState(false);
+  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [showConfetti, setShowConfetti] = useState(false);
   const [recallSession, setRecallSession] = useState<RecallSession | null>(null);
   const [recallResult, setRecallResult] = useState<RecallSubmitResponse | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -169,6 +173,10 @@ export default function HomePage() {
       });
       setRecallResult(res);
       refreshProfile(res.updated_profile);
+      if (res.session_accuracy >= 60) {
+        setShowConfetti(true);
+        setTimeout(() => setShowConfetti(false), 1600);
+      }
       const [overall, perBook] = await Promise.all([
         api.getOverallLeaderboard(),
         api.getBookLeaderboard(selectedBook.book_id),
@@ -186,6 +194,7 @@ export default function HomePage() {
 
   return (
     <AppShell>
+      <ConfettiBurst trigger={showConfetti} />
       <div className="space-y-4">
         {/* Main 2-Column Grid (~65% left / ~35% right) */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[65%_minmax(0,1fr)]">
@@ -193,6 +202,7 @@ export default function HomePage() {
           <div className="space-y-4">
             {/* Hero Banner */}
             <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#18181B] via-[#27272A] to-[#312E81] p-6 text-white shadow-sm">
+              <FloatingParticles />
               <svg
                 className="pointer-events-none absolute -bottom-2 right-2 h-36 w-48 opacity-30 sm:opacity-45"
                 viewBox="0 0 200 140"
@@ -224,22 +234,32 @@ export default function HomePage() {
             <div className={`rounded-2xl border p-5 shadow-[0_2px_12px_rgba(30,22,69,0.05)] ${cardBg}`}>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-3 dark:border-slate-800">
                 <div className="flex flex-wrap gap-1.5">
-                  {WORKSPACE_TABS.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setWorkspaceTab(t)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                        workspaceTab === t
-                          ? "bg-[#352972] text-white shadow-sm"
-                          : darkMode
-                          ? "text-slate-400 hover:bg-slate-800 hover:text-white"
-                          : "text-slate-600 hover:bg-[#EEF0F8]"
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
+                  {WORKSPACE_TABS.map((t) => {
+                    const active = workspaceTab === t;
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setWorkspaceTab(t)}
+                        className={`relative z-10 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          active
+                            ? "text-white"
+                            : darkMode
+                            ? "text-slate-400 hover:text-white"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="workspace-tab-pill"
+                            transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                            className="absolute inset-0 -z-10 rounded-lg bg-zinc-900 shadow-sm dark:bg-indigo-600"
+                          />
+                        )}
+                        {t}
+                      </button>
+                    );
+                  })}
                 </div>
                 <select
                   value={selectedBookId}
@@ -302,20 +322,29 @@ export default function HomePage() {
                         <p className={`text-[11px] ${mutedText}`}>by {selectedBook.author}</p>
                       </div>
 
-                      <div className="relative">
-                        <p
-                          className={`leading-relaxed ${expanded ? "min-h-[160px]" : ""} ${darkMode ? "text-slate-200" : "text-slate-700"}`}
-                          style={{ fontSize: `${fontScale}px` }}
+                      <AnimatePresence mode="wait">
+                        <motion.div
+                          key={`${selectedBook.book_id}-${currentSection?.section_id}`}
+                          initial={{ opacity: 0, x: 10 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          exit={{ opacity: 0, x: -10 }}
+                          transition={{ duration: 0.22 }}
+                          className="relative"
                         >
-                          {loadingSection ? "Loading section…" : sectionText || currentSection?.text}
-                        </p>
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none select-none absolute bottom-1 right-2 text-[10px] font-medium tracking-wider opacity-[0.18]"
-                        >
-                          ShelfMind · @{profile.username}
-                        </div>
-                      </div>
+                          <p
+                            className={`leading-relaxed ${expanded ? "min-h-[160px]" : ""} ${darkMode ? "text-slate-200" : "text-slate-700"}`}
+                            style={{ fontSize: `${fontScale}px` }}
+                          >
+                            {loadingSection ? "Loading section…" : sectionText || currentSection?.text}
+                          </p>
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none select-none absolute bottom-1 right-2 text-[10px] font-medium tracking-wider opacity-[0.18]"
+                          >
+                            ShelfMind · @{profile.username}
+                          </div>
+                        </motion.div>
+                      </AnimatePresence>
 
                       <div className="rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100">
                         <span className="font-bold">💡 Quick Recall Tip:</span>{" "}
@@ -410,9 +439,23 @@ export default function HomePage() {
                   </div>
                   {narration && (
                     <div className={`space-y-2 rounded-xl border p-3 text-xs ${darkMode ? "border-slate-800 bg-slate-950/60" : "border-slate-200 bg-[#F9FAFD]"}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`inline-flex items-center gap-2 text-[11px] font-medium ${mutedText}`}>
+                          <AudioWave active={audioPlaying} />
+                          {audioPlaying ? "Playing Bulbul narration" : "Ready to play"}
+                        </span>
+                        {narration.cached && (
+                          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                            Cached
+                          </span>
+                        )}
+                      </div>
                       {(narration.audio_url || narration.audio_base64) && (
                         <audio
                           controls
+                          onPlay={() => setAudioPlaying(true)}
+                          onPause={() => setAudioPlaying(false)}
+                          onEnded={() => setAudioPlaying(false)}
                           className="w-full"
                           src={narration.audio_url || `data:audio/wav;base64,${narration.audio_base64}`}
                         />
@@ -460,15 +503,20 @@ export default function HomePage() {
           <div className={`flex items-end justify-between rounded-2xl border p-4 shadow-[0_2px_12px_rgba(30,22,69,0.05)] ${cardBg}`}>
             <div>
               <p className={`text-xs font-medium ${mutedText}`}>Books Read</p>
-              <p className="mt-1.5 text-3xl font-extrabold tabular-nums">{profile.books_read}</p>
-              <p className="mt-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">+2 this month</p>
+              <p className="mt-1.5 text-3xl font-extrabold tabular-nums">
+                <CountUp value={profile.books_read} />
+              </p>
+              <p className="mt-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">Active shelf</p>
             </div>
             <div className="flex h-12 items-end gap-1" aria-hidden="true">
               {SPARKLINE_BARS.map((h, i) => (
-                <span
+                <motion.span
                   key={i}
-                  className={`w-2 rounded-t ${i === SPARKLINE_BARS.length - 1 ? "bg-[#352972] dark:bg-indigo-400" : "bg-indigo-200 dark:bg-slate-700"}`}
-                  style={{ height: `${h}%` }}
+                  initial={{ scaleY: 0 }}
+                  animate={{ scaleY: 1 }}
+                  transition={{ delay: i * 0.06, duration: 0.45, ease: "easeOut" }}
+                  style={{ height: `${h}%`, transformOrigin: "bottom" }}
+                  className={`w-2 rounded-t ${i === SPARKLINE_BARS.length - 1 ? "bg-zinc-900 dark:bg-indigo-400" : "bg-indigo-200 dark:bg-slate-700"}`}
                 />
               ))}
             </div>
@@ -477,7 +525,9 @@ export default function HomePage() {
           <div className={`flex items-center justify-between rounded-2xl border p-4 shadow-[0_2px_12px_rgba(30,22,69,0.05)] ${cardBg}`}>
             <div>
               <p className={`text-xs font-medium ${mutedText}`}>Recall Accuracy</p>
-              <p className="mt-1.5 text-3xl font-extrabold tabular-nums">{profile.recall_accuracy}%</p>
+              <p className="mt-1.5 text-3xl font-extrabold tabular-nums">
+                <CountUp value={profile.recall_accuracy} suffix="%" />
+              </p>
               <p className={`mt-1 text-[11px] ${mutedText}`}>Verified average</p>
             </div>
             <AccuracyRing value={profile.recall_accuracy} />
@@ -486,10 +536,10 @@ export default function HomePage() {
           <div className={`rounded-2xl border p-4 shadow-[0_2px_12px_rgba(30,22,69,0.05)] ${cardBg}`}>
             <p className={`text-xs font-medium ${mutedText}`}>Reading Streak</p>
             <p className="mt-1.5 text-3xl font-extrabold tabular-nums">
-              {profile.streak_days} <span className="text-sm font-semibold">days</span>
+              <CountUp value={profile.streak_days} /> <span className="text-sm font-semibold">days</span>
             </p>
             <p className={`mt-1 text-[11px] tabular-nums ${mutedText}`}>
-              Best: <strong className="text-amber-600 dark:text-amber-400">18 days</strong>
+              Verified: <strong className="text-amber-600 dark:text-amber-400">{profile.verified_sessions}</strong>
             </p>
           </div>
 
