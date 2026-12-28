@@ -6,6 +6,14 @@ import { ArrowRight } from "lucide-react";
 import { LibraryBook } from "./AppProvider";
 import { ProgressBar } from "./ProgressBar";
 
+const BOOK_COVERS: Record<string, string> = {
+  meditations: "/covers/meditations.png",
+  "the-art-of-war": "/covers/the-art-of-war.png",
+  "the-prince": "/covers/the-prince.png",
+  siddhartha: "/covers/siddhartha.png",
+  "as-a-man-thinketh": "/covers/as-a-man-thinketh.png",
+};
+
 export function BookCard({
   book,
   darkMode = false,
@@ -15,6 +23,7 @@ export function BookCard({
   darkMode?: boolean;
   onContinue: () => void;
 }) {
+  const coverSrc = BOOK_COVERS[book.book_id];
   const cardBg = darkMode
     ? "bg-slate-900 border-slate-800 text-slate-100"
     : "bg-white border-slate-200/70 text-slate-900";
@@ -31,12 +40,25 @@ export function BookCard({
     >
       <div>
         <div
-          className={`flex h-44 w-full flex-col justify-between rounded-xl bg-gradient-to-br p-4 text-white shadow-inner ${book.coverGradient}`}
+          className={`relative flex h-44 w-full flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br p-4 text-white shadow-inner ${book.coverGradient}`}
         >
-          <span className="self-start rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider backdrop-blur-sm">
+          {coverSrc && (
+            <>
+              <img
+                src={coverSrc}
+                alt={`${book.title} cover`}
+                className="absolute inset-0 h-full w-full object-cover"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-black/35"
+              />
+            </>
+          )}
+          <span className="relative z-10 self-start rounded-full bg-black/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider backdrop-blur-sm">
             {book.page_count}p
           </span>
-          <h3 className="text-base font-extrabold leading-snug drop-shadow">
+          <h3 className="relative z-10 text-base font-extrabold leading-snug drop-shadow">
             {book.title}
           </h3>
         </div>

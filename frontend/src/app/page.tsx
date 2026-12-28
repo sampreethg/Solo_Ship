@@ -281,11 +281,21 @@ export default function HomePage() {
                 <div className="space-y-4">
                   <div className="flex flex-col gap-4 sm:flex-row">
                     <div className="flex w-32 shrink-0 flex-col items-center gap-2">
-                      <div className={`flex h-40 w-32 flex-col justify-between rounded-xl bg-gradient-to-br p-3 text-white shadow-md ${selectedBook.coverGradient}`}>
-                        <span className="text-[9px] font-bold uppercase tracking-widest text-white/90">
+                      <div className={`relative flex h-40 w-32 flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br p-3 text-white shadow-md ${selectedBook.coverGradient}`}>
+                        {["meditations", "the-art-of-war", "the-prince", "siddhartha", "as-a-man-thinketh"].includes(selectedBook.book_id) && (
+                          <>
+                            <img
+                              src={`/covers/${selectedBook.book_id}.png`}
+                              alt={`${selectedBook.title} cover`}
+                              className="absolute inset-0 h-full w-full object-cover"
+                            />
+                            <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-black/35" />
+                          </>
+                        )}
+                        <span className="relative z-10 text-[9px] font-bold uppercase tracking-widest text-white/90">
                           Classic
                         </span>
-                        <div className="text-xs font-extrabold leading-snug drop-shadow">
+                        <div className="relative z-10 text-xs font-extrabold leading-snug drop-shadow">
                           {selectedBook.title}
                         </div>
                       </div>
