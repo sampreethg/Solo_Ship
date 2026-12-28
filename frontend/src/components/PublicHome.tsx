@@ -112,7 +112,7 @@ export function PublicHome() {
         playsInline
         preload="metadata"
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 h-full w-full object-cover object-center opacity-55"
+        className="pointer-events-none fixed inset-0 z-0 h-full w-full -scale-x-100 object-cover object-center opacity-55"
       >
         <source src="/hero-bg.mp4" type="video/mp4" />
       </video>
