@@ -139,7 +139,7 @@ export function PublicHome() {
 
       {/* Minimal Floating Header */}
       <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#070709]/65 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between px-6 py-3.5 sm:px-10 lg:px-12">
           <Link href="/" className="group flex items-center gap-3">
             <motion.div
               whileHover={{ rotate: -5, scale: 1.05 }}
@@ -177,10 +177,10 @@ export function PublicHome() {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl px-6">
+      <main className="relative z-10 mx-auto max-w-[1440px] px-6 sm:px-10 lg:px-12">
         {/* HERO */}
         <section className="flex min-h-[78vh] flex-col justify-center py-20 sm:py-28">
-          <div className="max-w-3xl">
+          <div className="max-w-4xl">
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -434,7 +434,7 @@ export function PublicHome() {
       </main>
 
       <footer className="relative z-10 border-t border-white/[0.08] bg-[#070709]/60 py-7 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-6 text-xs text-zinc-500 sm:flex-row">
+        <div className="mx-auto flex max-w-[1440px] flex-col items-center justify-between gap-2 px-6 text-xs text-zinc-500 sm:flex-row sm:px-10 lg:px-12">
           <span>ShelfMind · Read · Recall · Rise</span>
           <span>Sarvam Year-End Hackathon · Resolution 01</span>
         </div>
