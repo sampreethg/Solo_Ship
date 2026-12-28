@@ -286,3 +286,23 @@ async def narrate_book_section(payload: NarrateRequest) -> NarrateResponse:
         target_language=payload.target_language,
         speaker=payload.speaker,
     )
+
+
+@router.post("/recall/transcribe")
+async def recall_transcribe(
+    file: UploadFile = File(...),
+    language_code: str = Form("unknown"),
+) -> dict[str, object]:
+    """Transcribe a spoken recall answer (Saaras V4) and translate to English (Mayura / Sarvam-Translate)."""
+    from backend.services.voice_recall import transcribe_and_translate_audio
+
+    audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded audio is empty.")
+
+    return await transcribe_and_translate_audio(
+        audio_bytes=audio_bytes,
+        filename=file.filename or "recall.webm",
+        content_type=file.content_type or "audio/webm",
+        language_code=language_code,
+    )

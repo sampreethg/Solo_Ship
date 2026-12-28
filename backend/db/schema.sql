@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
     id                UUID PRIMARY KEY,
     username          VARCHAR(32) UNIQUE NOT NULL,
     password_hash     TEXT NOT NULL,              -- Argon2id / scrypt / bcrypt hash
+    recovery_code_hash TEXT,                      -- Hashed one-time zero-PII recovery code
     token_version     INT NOT NULL DEFAULT 1,
     preferred_lang    VARCHAR(12) NOT NULL DEFAULT 'en',
     theme_pref        VARCHAR(10) NOT NULL DEFAULT 'light',

@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS users (
     id                TEXT PRIMARY KEY,
     username          TEXT UNIQUE NOT NULL,
     password_hash     TEXT NOT NULL,
+    recovery_code_hash TEXT,
     token_version     INTEGER NOT NULL DEFAULT 1,
     preferred_lang    TEXT NOT NULL DEFAULT 'en',
     theme_pref        TEXT NOT NULL DEFAULT 'light',

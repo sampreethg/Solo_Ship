@@ -24,28 +24,28 @@ const AUDIENCE_BENTO = [
     tag: "Habit",
     title: "Daily Readers",
     desc: "Build a consistent reading cadence with distraction-free sections, streaks, and visible progress.",
-    span: "md:col-span-7",
+    span: "lg:col-span-7",
   },
   {
     icon: Sparkles,
     tag: "Retention",
     title: "Students & Self-Learners",
     desc: "Move past passive highlighting. Test comprehension with citation-backed active recall.",
-    span: "md:col-span-5",
+    span: "lg:col-span-5",
   },
   {
     icon: Users,
     tag: "Social",
     title: "Friends & Book Clubs",
     desc: "Open private reading rooms, share an invite link, and approve who enters the leaderboard.",
-    span: "md:col-span-5",
+    span: "lg:col-span-5",
   },
   {
     icon: Headphones,
     tag: "Multilingual",
     title: "Audio-First Listeners",
     desc: "Read in English and listen section-by-section in English, Hindi, or Tamil via Bulbul.",
-    span: "md:col-span-7",
+    span: "lg:col-span-7",
   },
 ];
 
@@ -139,8 +139,8 @@ export function PublicHome() {
 
       {/* Minimal Floating Header */}
       <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#070709]/65 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between px-6 py-3.5 sm:px-10 lg:px-12">
-          <Link href="/" className="group flex items-center gap-3">
+        <div className="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-3 px-4 py-3 sm:px-8 md:px-10 lg:px-12 xl:px-16">
+          <Link href="/" className="group flex shrink-0 items-center gap-2.5 sm:gap-3">
             <motion.div
               whileHover={{ rotate: -5, scale: 1.05 }}
               transition={{ type: "spring", stiffness: 360, damping: 20 }}
@@ -157,37 +157,37 @@ export function PublicHome() {
             </div>
           </Link>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <Link
               href="/login"
-              className="rounded-lg px-3.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.06] hover:text-white"
+              className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.06] hover:text-white sm:px-3.5"
             >
               Sign in
             </Link>
             <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
               <Link
                 href="/login"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200"
+                className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200 sm:gap-1.5 sm:px-3.5"
               >
-                Create account
-                <ArrowRight className="h-3.5 w-3.5" />
+                <span className="whitespace-nowrap">Create account</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
               </Link>
             </motion.div>
           </div>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-[1440px] px-6 sm:px-10 lg:px-12">
+      <main className="relative z-10 mx-auto w-full max-w-[1600px] px-4 sm:px-8 md:px-10 lg:px-12 xl:px-16">
         {/* HERO */}
-        <section className="flex min-h-[78vh] flex-col justify-center py-20 sm:py-28">
+        <section className="flex min-h-[calc(100svh-64px)] flex-col justify-center py-12 sm:py-16 lg:py-20">
           <div className="max-w-4xl">
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45 }}
-              className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-3.5 py-1 text-[11px] font-medium text-zinc-300 backdrop-blur-md"
+              className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-3 py-1 text-[10px] font-medium text-zinc-300 backdrop-blur-md sm:mb-6 sm:px-3.5 sm:text-[11px]"
             >
-              <ShieldCheck className="h-3.5 w-3.5 text-indigo-400" />
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
               <span>Anonymous reading arena · Powered by Sarvam AI</span>
             </motion.div>
 
@@ -195,7 +195,7 @@ export function PublicHome() {
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-              className="font-display text-4xl font-semibold leading-[1.05] tracking-[-0.03em] text-white sm:text-6xl lg:text-7xl"
+              className="font-display text-[clamp(2.15rem,5.2vw,4.75rem)] font-semibold leading-[1.05] tracking-[-0.03em] text-white"
             >
               Read more books.
               <br />
@@ -208,7 +208,7 @@ export function PublicHome() {
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.22, duration: 0.55 }}
-              className="mt-6 max-w-xl text-base leading-relaxed text-zinc-300/90 sm:text-lg"
+              className="mt-5 max-w-xl text-[clamp(0.95rem,1.25vw,1.125rem)] leading-relaxed text-zinc-300/90 sm:mt-6"
             >
               A quiet, focused reading workspace with multilingual narration,
               citation-backed recall checks, and private rooms built to reward
@@ -219,21 +219,21 @@ export function PublicHome() {
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.34, duration: 0.5 }}
-              className="mt-9 flex flex-wrap items-center gap-3.5"
+              className="mt-7 flex flex-col gap-3 sm:mt-9 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5"
             >
-              <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
+              <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-2 rounded-xl bg-indigo-500 px-6 py-3.5 text-sm font-semibold text-white shadow-[0_0_32px_rgba(99,102,241,0.35)] transition hover:bg-indigo-400"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 px-6 py-3.5 text-sm font-semibold text-white shadow-[0_0_32px_rgba(99,102,241,0.35)] transition hover:bg-indigo-400 sm:w-auto"
                 >
                   Start reading free
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </motion.div>
-              <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}>
+              <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-6 py-3.5 text-sm font-medium text-zinc-100 backdrop-blur-md transition hover:border-white/30 hover:bg-white/[0.1]"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-6 py-3.5 text-sm font-medium text-zinc-100 backdrop-blur-md transition hover:border-white/30 hover:bg-white/[0.1] sm:w-auto"
                 >
                   <Trophy className="h-4 w-4 text-indigo-300" />
                   Sign in to arena
@@ -244,23 +244,23 @@ export function PublicHome() {
         </section>
 
         {/* READ -> RECALL -> RISE */}
-        <section className="py-20">
+        <section className="py-12 sm:py-16 lg:py-20">
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.3 }}
             transition={{ duration: 0.45 }}
-            className="mb-10 max-w-xl"
+            className="mb-8 max-w-xl sm:mb-10"
           >
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-400">
               How it works
             </p>
-            <h2 className="font-display mt-2 text-2xl font-semibold tracking-tight text-white sm:text-4xl">
+            <h2 className="font-display mt-2 text-[clamp(1.6rem,3vw,2.5rem)] font-semibold tracking-tight text-white">
               Read. Recall. Rise.
             </h2>
           </motion.div>
 
-          <div className="relative grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <div className="relative grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {/* Subtle connecting rail on desktop */}
             <div
               aria-hidden="true"
@@ -302,23 +302,23 @@ export function PublicHome() {
         </section>
 
         {/* AUDIENCE BENTO GRID */}
-        <section className="py-20">
+        <section className="py-12 sm:py-16 lg:py-20">
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.3 }}
             transition={{ duration: 0.45 }}
-            className="mb-10 max-w-xl"
+            className="mb-8 max-w-xl sm:mb-10"
           >
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-400">
               Built for
             </p>
-            <h2 className="font-display mt-2 text-2xl font-semibold tracking-tight text-white sm:text-4xl">
+            <h2 className="font-display mt-2 text-[clamp(1.6rem,3vw,2.5rem)] font-semibold tracking-tight text-white">
               Designed for readers who want ideas to stick
             </h2>
           </motion.div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12">
             {AUDIENCE_BENTO.map(({ icon: Icon, tag, title, desc, span }, i) => (
               <motion.div
                 key={title}
@@ -352,18 +352,18 @@ export function PublicHome() {
         </section>
 
         {/* CAPABILITIES SHOWCASE */}
-        <section className="py-20">
+        <section className="py-12 sm:py-16 lg:py-20">
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.3 }}
             transition={{ duration: 0.45 }}
-            className="mb-10 max-w-xl"
+            className="mb-8 max-w-xl sm:mb-10"
           >
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-400">
               Platform
             </p>
-            <h2 className="font-display mt-2 text-2xl font-semibold tracking-tight text-white sm:text-4xl">
+            <h2 className="font-display mt-2 text-[clamp(1.6rem,3vw,2.5rem)] font-semibold tracking-tight text-white">
               Thoughtful AI under the hood
             </h2>
           </motion.div>
@@ -404,15 +404,15 @@ export function PublicHome() {
         </section>
 
         {/* FINAL MINIMAL CTA */}
-        <section className="py-20">
+        <section className="py-12 sm:py-16 lg:py-20">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.35 }}
             transition={{ duration: 0.5 }}
-            className="relative overflow-hidden rounded-3xl border border-white/12 bg-gradient-to-br from-white/[0.07] via-[#0B0B10]/85 to-indigo-950/55 px-8 py-14 text-center backdrop-blur-2xl sm:px-14"
+            className="relative overflow-hidden rounded-3xl border border-white/12 bg-gradient-to-br from-white/[0.07] via-[#0B0B10]/85 to-indigo-950/55 px-6 py-10 text-center backdrop-blur-2xl sm:px-14 sm:py-14"
           >
-            <h2 className="font-display mx-auto max-w-xl text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+            <h2 className="font-display mx-auto max-w-xl text-[clamp(1.75rem,3.4vw,2.75rem)] font-semibold tracking-tight text-white">
               Begin your next chapter anonymously.
             </h2>
             <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-zinc-400">
@@ -434,7 +434,7 @@ export function PublicHome() {
       </main>
 
       <footer className="relative z-10 border-t border-white/[0.08] bg-[#070709]/60 py-7 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1440px] flex-col items-center justify-between gap-2 px-6 text-xs text-zinc-500 sm:flex-row sm:px-10 lg:px-12">
+        <div className="mx-auto flex w-full max-w-[1600px] flex-col items-center justify-between gap-2 px-4 text-xs text-zinc-500 sm:flex-row sm:px-8 md:px-10 lg:px-12 xl:px-16">
           <span>ShelfMind · Read · Recall · Rise</span>
           <span>Sarvam Year-End Hackathon · Resolution 01</span>
         </div>

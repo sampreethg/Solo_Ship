@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { ProgressBar } from "@/components/ProgressBar";
 import { useApp } from "@/components/AppProvider";
 import { ConfettiBurst, CountUp } from "@/components/MotionPrimitives";
+import { MicRecallButton } from "@/components/MicRecallButton";
 
 type Difficulty = "Easy" | "Medium" | "Hard";
 
@@ -21,6 +22,7 @@ export default function ArenaPage() {
   const [session, setSession] = useState<RecallSession | null>(null);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [voiceNotes, setVoiceNotes] = useState<Record<string, { orig: string; lang: string; model: string }>>({});
   const [submittedIds, setSubmittedIds] = useState<Record<string, boolean>>({});
   const [result, setResult] = useState<RecallSubmitResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -262,13 +264,39 @@ export default function ArenaPage() {
                       [currentQuestion.question_id]: e.target.value,
                     }))
                   }
-                  placeholder="Write your recall in your own words..."
+                  placeholder="Write your recall in English, or tap Speak Answer to answer in your own language..."
                   className={`w-full rounded-xl border p-3.5 text-sm outline-none focus:border-indigo-500 ${
                     darkMode
                       ? "border-slate-700 bg-slate-950 text-white"
                       : "border-slate-200 bg-[#F9FAFD] text-slate-900"
                   }`}
                 />
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <MicRecallButton
+                    darkMode={darkMode}
+                    onResult={(res) => {
+                      const qid = currentQuestion.question_id;
+                      const english = res.english_text || res.original_transcript;
+                      setAnswers((prev) => ({
+                        ...prev,
+                        [qid]: prev[qid] ? `${prev[qid]} ${english}` : english,
+                      }));
+                      setVoiceNotes((prev) => ({
+                        ...prev,
+                        [qid]: {
+                          orig: res.original_transcript,
+                          lang: res.detected_language,
+                          model: res.translation_model,
+                        },
+                      }));
+                    }}
+                  />
+                  {voiceNotes[currentQuestion.question_id] && (
+                    <span className={`text-[10px] ${mutedText}`}>
+                      Heard ({voiceNotes[currentQuestion.question_id].lang}) → English via {voiceNotes[currentQuestion.question_id].model}
+                    </span>
+                  )}
+                </div>
               </motion.div>
             </AnimatePresence>
 

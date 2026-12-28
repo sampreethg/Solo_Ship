@@ -8,3 +8,6 @@ frontend/.next/
 frontend/node_modules/
 audio_cache/
 backend/db/*.db
+
+frontend/.env.local
+frontend/tsconfig.tsbuildinfo

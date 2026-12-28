@@ -1,38 +1,92 @@
 "use client";
 
-import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  ShieldCheck,
+} from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { ShelfMindLogo } from "@/components/ShelfMindLogo";
 
+type Mode = "login" | "register" | "reset";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "";
 
+function evalPassword(pw: string) {
+  const checks = {
+    len: pw.length >= 10,
+    upper: /[A-Z]/.test(pw),
+    lower: /[a-z]/.test(pw),
+    digit: /\d/.test(pw),
+  };
+  const score = Object.values(checks).filter(Boolean).length;
+  return { checks, score, valid: score === 4 };
+}
+
 export default function LoginPage() {
-  const router = useRouter();
   const { updateUsername } = useApp();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<Mode>("login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [recoveryInput, setRecoveryInput] = useState("");
   const [preferredLang, setPreferredLang] = useState("en");
+  const [showPw, setShowPw] = useState(false);
+
   const [error, setError] = useState("");
+  const [shakeKey, setShakeKey] = useState(0);
   const [loading, setLoading] = useState(false);
+
+  // One-time recovery code display after Register or Reset
+  const [issuedCode, setIssuedCode] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const pwState = useMemo(() => evalPassword(password), [password]);
+
+  const fail = (message: string) => {
+    setError(message);
+    setShakeKey((k) => k + 1);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
+    if ((mode === "register" || mode === "reset") && !pwState.valid) {
+      fail("Password must be 10+ characters with uppercase, lowercase, and a number.");
+      return;
+    }
+
     setLoading(true);
     try {
-      const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
+      let endpoint = "/api/auth/login";
+      let body: Record<string, string> = { username: username.trim(), password };
+
+      if (mode === "register") {
+        endpoint = "/api/auth/register";
+        body = { username: username.trim(), password, preferred_lang: preferredLang };
+      } else if (mode === "reset") {
+        endpoint = "/api/auth/reset-password";
+        body = {
+          username: username.trim(),
+          recovery_code: recoveryInput.trim(),
+          new_password: password,
+        };
+      }
+
       const res = await fetch(`${API_BASE}${endpoint}`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          username: username.trim(),
-          password,
-          preferred_lang: preferredLang,
-        }),
+        body: JSON.stringify(body),
       });
+
       if (!res.ok) {
         const text = await res.text().catch(() => "");
         let detail = "";
@@ -40,9 +94,9 @@ export default function LoginPage() {
           const data = JSON.parse(text);
           detail = data.detail || "";
         } catch {
-          // Non-JSON response (e.g. HTML 500/404 from Vercel)
+          // Non-JSON response
         }
-        setError(
+        fail(
           detail ||
             `Authentication failed (HTTP ${res.status})${
               text && text.length < 180 ? `: ${text}` : ""
@@ -50,125 +104,293 @@ export default function LoginPage() {
         );
         return;
       }
+
       const data = await res.json();
       await updateUsername(data.username);
+
+      if (data.recovery_code) {
+        setIssuedCode(data.recovery_code);
+        return;
+      }
       window.location.href = "/";
     } catch {
-      setError("Could not reach the backend server.");
+      fail("Could not reach the backend server.");
     } finally {
       setLoading(false);
     }
   };
 
+  const copyCode = () => {
+    if (!issuedCode) return;
+    navigator.clipboard?.writeText(issuedCode);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-white p-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-[0_8px_30px_rgba(30,22,69,0.08)]">
-        <div className="mb-6 flex items-center gap-3">
-          <ShelfMindLogo size={40} className="shrink-0 shadow-sm" />
-          <div>
-            <h1 className="text-lg font-extrabold tracking-tight text-slate-900">
-              ShelfMind
-            </h1>
-            <p className="text-xs text-slate-500">
-              Read · Recall · Rise — Zero PII required
-            </p>
-          </div>
-        </div>
+    <div className="relative flex min-h-[100svh] items-center justify-center overflow-x-clip bg-[#070709] p-4 text-zinc-100">
+      {/* Ambient obsidian-indigo glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(79,70,229,0.26),transparent_60%)]"
+      />
 
-        <div className="mb-5 grid grid-cols-2 rounded-xl border border-slate-200 bg-[#F3F4FA] p-1 text-xs font-semibold">
-          <button
-            type="button"
-            onClick={() => setMode("login")}
-            className={`rounded-lg py-1.5 transition ${
-              mode === "login" ? "bg-[#352972] text-white" : "text-slate-500"
-            }`}
-          >
-            Login
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("register")}
-            className={`rounded-lg py-1.5 transition ${
-              mode === "register" ? "bg-[#352972] text-white" : "text-slate-500"
-            }`}
-          >
-            Register
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">
-              Username (anonymous handle)
-            </label>
-            <input
-              type="text"
-              required
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="e.g. BookVoyager"
-              className="w-full rounded-xl border border-slate-200 bg-[#F7F8FC] px-3.5 py-2.5 text-sm outline-none focus:border-[#352972]"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">
-              Password
-            </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 6 characters"
-              className="w-full rounded-xl border border-slate-200 bg-[#F7F8FC] px-3.5 py-2.5 text-sm outline-none focus:border-[#352972]"
-            />
-          </div>
-
-          {mode === "register" && (
+      <motion.div
+        initial={{ opacity: 0, y: 18, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+        className="relative z-10 w-full max-w-md rounded-3xl border border-white/[0.12] bg-[#0B0B10]/85 p-6 shadow-[0_24px_70px_rgba(0,0,0,0.6)] backdrop-blur-2xl sm:p-8"
+      >
+        <div className="mb-6 flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-3">
+            <ShelfMindLogo size={38} className="shrink-0" />
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                Preferred Narration Language
-              </label>
-              <select
-                value={preferredLang}
-                onChange={(e) => setPreferredLang(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-[#F7F8FC] px-3.5 py-2.5 text-sm outline-none focus:border-[#352972]"
-              >
-                <option value="en">English (en)</option>
-                <option value="hi">Hindi (hi)</option>
-                <option value="ta">Tamil (ta)</option>
-              </select>
+              <h1 className="font-display text-lg font-semibold tracking-tight text-white">
+                ShelfMind
+              </h1>
+              <p className="text-[11px] text-zinc-400">
+                Read · Recall · Rise · Zero PII
+              </p>
             </div>
-          )}
+          </Link>
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+            <ShieldCheck className="h-3 w-3" /> Secured
+          </span>
+        </div>
 
-          {error && (
-            <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-xl bg-[#352972] py-2.5 text-sm font-bold text-white transition hover:bg-[#251C54] disabled:opacity-50"
+        {/* One-time Recovery Code Screen */}
+        {issuedCode ? (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="space-y-4"
           >
-            {loading
-              ? "Please wait..."
-              : mode === "register"
-              ? "Create Anonymous Account"
-              : "Sign In"}
-          </button>
-        </form>
+            <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4">
+              <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-amber-200">
+                <KeyRound className="h-4 w-4" />
+                Save your one-time recovery code
+              </div>
+              <p className="text-[11px] leading-relaxed text-amber-100/80">
+                Because ShelfMind collects zero email or phone data, this code is the{" "}
+                <strong>only</strong> way to reset your password. It will not be shown again.
+              </p>
+            </div>
 
-        <p className="mt-5 text-center text-xs text-slate-500">
-          New here?{" "}
-          <a href="/welcome" className="font-semibold text-indigo-600 hover:underline">
-            See who it’s for & how to use ShelfMind →
-          </a>
-        </p>
-      </div>
+            <div className="flex items-center justify-between rounded-xl border border-white/15 bg-black/50 px-4 py-3">
+              <code className="font-mono text-base font-bold tracking-widest text-white">
+                {issuedCode}
+              </code>
+              <button
+                type="button"
+                onClick={copyCode}
+                className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-white/20"
+              >
+                {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                window.location.href = "/";
+              }}
+              className="w-full rounded-xl bg-indigo-500 py-3 text-sm font-semibold text-white transition hover:bg-indigo-400"
+            >
+              I saved it — Enter ShelfMind →
+            </button>
+          </motion.div>
+        ) : (
+          <>
+            {/* Sliding Mode Tabs */}
+            <div className="relative mb-5 grid grid-cols-3 rounded-xl border border-white/10 bg-black/40 p-1 text-xs font-semibold">
+              {(["login", "register", "reset"] as Mode[]).map((m) => {
+                const active = mode === m;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      setMode(m);
+                      setError("");
+                    }}
+                    className={`relative z-10 rounded-lg py-1.5 capitalize transition-colors ${
+                      active ? "text-zinc-950" : "text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="auth-mode-pill"
+                        transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                        className="absolute inset-0 -z-10 rounded-lg bg-white shadow-sm"
+                      />
+                    )}
+                    {m === "reset" ? "Reset" : m}
+                  </button>
+                );
+              })}
+            </div>
+
+            <motion.form
+              key={shakeKey}
+              initial={shakeKey > 0 ? { x: -6 } : false}
+              animate={shakeKey > 0 ? { x: [ -6, 6, -4, 4, 0 ] } : undefined}
+              transition={{ duration: 0.3 }}
+              onSubmit={handleSubmit}
+              className="space-y-4"
+            >
+              <div>
+                <label className="mb-1.5 block text-[11px] font-medium text-zinc-400">
+                  Username (anonymous handle)
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="e.g. night_reader"
+                  className="w-full rounded-xl border border-white/12 bg-black/45 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-indigo-400"
+                />
+              </div>
+
+              <AnimatePresence mode="wait">
+                {mode === "reset" && (
+                  <motion.div
+                    key="reset-code"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                  >
+                    <label className="mb-1.5 block text-[11px] font-medium text-zinc-400">
+                      One-time Recovery Code
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={recoveryInput}
+                      onChange={(e) => setRecoveryInput(e.target.value)}
+                      placeholder="SM-XXXX-XXXX-XXXX"
+                      className="w-full rounded-xl border border-white/12 bg-black/45 px-3.5 py-2.5 font-mono text-sm uppercase text-white placeholder-zinc-500 outline-none transition focus:border-indigo-400"
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <div>
+                <label className="mb-1.5 block text-[11px] font-medium text-zinc-400">
+                  {mode === "reset" ? "New Password" : "Password"}
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPw ? "text" : "password"}
+                    required
+                    autoComplete={mode === "login" ? "current-password" : "new-password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={mode === "login" ? "Enter your password" : "10+ chars, upper, lower, number"}
+                    className="w-full rounded-xl border border-white/12 bg-black/45 px-3.5 py-2.5 pr-10 text-sm text-white placeholder-zinc-500 outline-none transition focus:border-indigo-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPw((s) => !s)}
+                    aria-label={showPw ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white"
+                  >
+                    {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+
+                {/* Live password strength meter on Register & Reset */}
+                {(mode === "register" || mode === "reset") && password.length > 0 && (
+                  <div className="mt-2.5 space-y-1.5">
+                    <div className="grid grid-cols-4 gap-1">
+                      {[1, 2, 3, 4].map((lvl) => (
+                        <span
+                          key={lvl}
+                          className={`h-1 rounded-full transition-colors ${
+                            pwState.score >= lvl
+                              ? pwState.score === 4
+                                ? "bg-emerald-400"
+                                : pwState.score >= 3
+                                ? "bg-amber-400"
+                                : "bg-rose-400"
+                              : "bg-white/10"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px]">
+                      <CheckLabel ok={pwState.checks.len} text="10+ characters" />
+                      <CheckLabel ok={pwState.checks.upper} text="Uppercase letter" />
+                      <CheckLabel ok={pwState.checks.lower} text="Lowercase letter" />
+                      <CheckLabel ok={pwState.checks.digit} text="At least 1 number" />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {mode === "register" && (
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-medium text-zinc-400">
+                    Preferred Narration Language
+                  </label>
+                  <select
+                    value={preferredLang}
+                    onChange={(e) => setPreferredLang(e.target.value)}
+                    className="w-full rounded-xl border border-white/12 bg-black/45 px-3.5 py-2.5 text-sm text-white outline-none transition focus:border-indigo-400"
+                  >
+                    <option value="en">English (en)</option>
+                    <option value="hi">Hindi (hi)</option>
+                    <option value="ta">Tamil (ta)</option>
+                  </select>
+                </div>
+              )}
+
+              {error && (
+                <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                  {error}
+                </p>
+              )}
+
+              <motion.button
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
+                type="submit"
+                disabled={loading}
+                className="w-full rounded-xl bg-indigo-500 py-3 text-sm font-semibold text-white shadow-[0_0_24px_rgba(99,102,241,0.3)] transition hover:bg-indigo-400 disabled:opacity-50"
+              >
+                {loading
+                  ? "Securing session..."
+                  : mode === "register"
+                  ? "Create Anonymous Account"
+                  : mode === "reset"
+                  ? "Reset Password & Sign In"
+                  : "Sign In"}
+              </motion.button>
+            </motion.form>
+
+            <div className="mt-5 flex items-center justify-between text-[11px] text-zinc-400">
+              <Link
+                href="/"
+                className="inline-flex items-center gap-1 transition hover:text-white"
+              >
+                <ArrowLeft className="h-3 w-3" /> Back to Home
+              </Link>
+              <span>No email · No phone</span>
+            </div>
+          </>
+        )}
+      </motion.div>
     </div>
+  );
+}
+
+function CheckLabel({ ok, text }: { ok: boolean; text: string }) {
+  return (
+    <span className={`inline-flex items-center gap-1 ${ok ? "text-emerald-300" : "text-zinc-500"}`}>
+      <Check className="h-2.5 w-2.5" />
+      {text}
+    </span>
   );
 }

@@ -73,11 +73,19 @@ def test_scoring_rewards_recall_quality_and_scales_fairly() -> None:
 def test_auth_lifecycle_zero_pii() -> None:
     client = TestClient(app)
     uname = f"reader_{_uid()}"
-    pw = "StrongPass123!"
+    pw = "StrongPass123"
+    new_pw = "NewStrongPass456"
+
+    # Weak password rejected
+    weak = client.post("/api/auth/register", json={"username": uname, "password": "short"})
+    assert weak.status_code in (400, 422)
 
     reg = client.post("/api/auth/register", json={"username": uname, "password": pw, "preferred_lang": "en"})
     assert reg.status_code == 200
-    assert reg.json()["username"] == uname
+    body = reg.json()
+    assert body["username"] == uname
+    recovery_code = body["recovery_code"]
+    assert recovery_code and recovery_code.startswith("SM-")
 
     # Duplicate username rejected
     dup = client.post("/api/auth/register", json={"username": uname, "password": pw})
@@ -87,13 +95,22 @@ def test_auth_lifecycle_zero_pii() -> None:
     assert me.status_code == 200
     assert me.json()["username"] == uname
 
-    out = client.post("/api/auth/logout")
-    assert out.status_code == 200
+    # Reset password with one-time recovery code rotates code and bumps token_version
+    rst = client.post(
+        "/api/auth/reset-password",
+        json={"username": uname, "recovery_code": recovery_code, "new_password": new_pw},
+    )
+    assert rst.status_code == 200
+    assert rst.json()["recovery_code"] != recovery_code
 
-    after_out = client.get("/api/auth/me")
-    assert after_out.status_code == 401
+    # Logout-all revokes active session
+    out_all = client.post("/api/auth/logout-all")
+    assert out_all.status_code == 200
+    assert client.get("/api/auth/me").status_code == 401
 
-    login = client.post("/api/auth/login", json={"username": uname, "password": pw})
+    # Old password no longer works; new password works
+    assert client.post("/api/auth/login", json={"username": uname, "password": pw}).status_code == 401
+    login = client.post("/api/auth/login", json={"username": uname, "password": new_pw})
     assert login.status_code == 200
     assert login.json()["username"] == uname
 
@@ -107,9 +124,9 @@ def test_private_room_invite_and_approval_flow() -> None:
     friend_name = f"friend_{_uid()}"
     stranger_name = f"stranger_{_uid()}"
 
-    assert owner_client.post("/api/auth/register", json={"username": owner_name, "password": "Password1!"}).status_code == 200
-    friend_id = friend_client.post("/api/auth/register", json={"username": friend_name, "password": "Password1!"}).json()["id"]
-    assert stranger_client.post("/api/auth/register", json={"username": stranger_name, "password": "Password1!"}).status_code == 200
+    assert owner_client.post("/api/auth/register", json={"username": owner_name, "password": "Password123!"}).status_code == 200
+    friend_id = friend_client.post("/api/auth/register", json={"username": friend_name, "password": "Password123!"}).json()["id"]
+    assert stranger_client.post("/api/auth/register", json={"username": stranger_name, "password": "Password123!"}).status_code == 200
 
     room_res = owner_client.post("/api/rooms", json={"name": "Stoic Circle", "book_id": "meditations"})
     assert room_res.status_code == 200

@@ -10,6 +10,7 @@ import { LeaderboardPanel } from "@/components/LeaderboardPanel";
 import { ProgressBar } from "@/components/ProgressBar";
 import { PublicHome } from "@/components/PublicHome";
 import { AudioWave, ConfettiBurst, CountUp, FloatingParticles } from "@/components/MotionPrimitives";
+import { MicRecallButton } from "@/components/MicRecallButton";
 
 type WorkspaceTab = "Read" | "Active Recall" | "Audio Narration" | "Insights";
 const WORKSPACE_TABS: WorkspaceTab[] = ["Read", "Active Recall", "Audio Narration", "Insights"];
@@ -399,8 +400,21 @@ export default function HomePage() {
                             rows={2}
                             value={answers[q.question_id] || ""}
                             onChange={(e) => setAnswers((p) => ({ ...p, [q.question_id]: e.target.value }))}
+                            placeholder="Write in English, or speak in your own language..."
                             className={`w-full rounded-lg border px-2.5 py-1.5 text-xs outline-none ${darkMode ? "border-slate-700 bg-slate-900" : "border-slate-200 bg-white"}`}
                           />
+                          <div className="mt-2">
+                            <MicRecallButton
+                              darkMode={darkMode}
+                              onResult={(res) => {
+                                const english = res.english_text || res.original_transcript;
+                                setAnswers((p) => ({
+                                  ...p,
+                                  [q.question_id]: p[q.question_id] ? `${p[q.question_id]} ${english}` : english,
+                                }));
+                              }}
+                            />
+                          </div>
                         </div>
                       ))}
                       <button type="submit" disabled={loadingSubmit} className="w-full rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white disabled:opacity-50">
