@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import {
   ArrowRight,
   BookOpen,
+  ChevronDown,
   FileUp,
   Headphones,
   Lock,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { ShelfMindLogo } from "@/components/ShelfMindLogo";
 import { AudioWave, FloatingParticles, TiltCard } from "@/components/MotionPrimitives";
+import { PUBLIC_BOOKS, REPO_URL, SITE_FAQS } from "@/lib/seo";
 
 const AUDIENCE_BENTO = [
   {
@@ -403,6 +405,103 @@ export function PublicHome() {
           </div>
         </section>
 
+        {/* PUBLIC-DOMAIN CLASSICS */}
+        <section id="classics" className="py-12 sm:py-16 lg:py-20">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ duration: 0.45 }}
+            className="mb-8 max-w-2xl sm:mb-10"
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-400">
+              Included library
+            </p>
+            <h2 className="font-display mt-2 text-[clamp(1.6rem,3vw,2.5rem)] font-semibold tracking-tight text-white">
+              Start with five timeless classics
+            </h2>
+            <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">
+              Curated public-domain books ready for section-by-section reading,
+              English, Hindi, or Tamil audio narration, and voice-enabled active
+              recall via Saaras V4.
+            </p>
+          </motion.div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            {PUBLIC_BOOKS.map((book, i) => (
+              <motion.article
+                key={book.id}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ delay: i * 0.06, duration: 0.4 }}
+                whileHover={{ y: -4 }}
+                className="group flex flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0B0B10]/72 backdrop-blur-xl transition-colors hover:border-indigo-400/40"
+              >
+                <div className="relative aspect-[3/4] w-full overflow-hidden bg-zinc-900">
+                  <img
+                    src={book.cover}
+                    alt={`${book.title} by ${book.author} book cover`}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-[#0B0B10] via-transparent to-transparent opacity-70"
+                  />
+                </div>
+                <div className="flex flex-1 flex-col p-4">
+                  <h3 className="font-display text-sm font-semibold tracking-tight text-white">
+                    {book.title}
+                  </h3>
+                  <p className="mt-0.5 text-[11px] font-medium text-indigo-300/90">
+                    {book.author}
+                  </p>
+                  <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+                    {book.summary}
+                  </p>
+                </div>
+              </motion.article>
+            ))}
+          </div>
+        </section>
+
+        {/* FAQ */}
+        <section id="faq" className="py-12 sm:py-16 lg:py-20">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ duration: 0.45 }}
+            className="mb-8 max-w-xl sm:mb-10"
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-400">
+              FAQ
+            </p>
+            <h2 className="font-display mt-2 text-[clamp(1.6rem,3vw,2.5rem)] font-semibold tracking-tight text-white">
+              Common questions
+            </h2>
+          </motion.div>
+
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {SITE_FAQS.map((faq) => (
+              <details
+                key={faq.question}
+                className="group rounded-2xl border border-white/[0.1] bg-[#0B0B10]/70 px-6 py-4 backdrop-blur-xl transition-colors open:border-indigo-400/40"
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-white">
+                  <span>{faq.question}</span>
+                  <ChevronDown className="h-4 w-4 shrink-0 text-zinc-400 transition-transform duration-200 group-open:rotate-180 group-open:text-indigo-300" />
+                </summary>
+                <p className="mt-3 text-sm leading-relaxed text-zinc-400">
+                  {faq.answer}
+                </p>
+              </details>
+            ))}
+          </div>
+        </section>
+
         {/* FINAL MINIMAL CTA */}
         <section className="py-12 sm:py-16 lg:py-20">
           <motion.div
@@ -434,9 +533,28 @@ export function PublicHome() {
       </main>
 
       <footer className="relative z-10 border-t border-white/[0.08] bg-[#070709]/60 py-7 backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-[1600px] flex-col items-center justify-between gap-2 px-4 text-xs text-zinc-500 sm:flex-row sm:px-8 md:px-10 lg:px-12 xl:px-16">
-          <span>ShelfMind · Read · Recall · Rise</span>
-          <span>Sarvam Year-End Hackathon · Resolution 01</span>
+        <div className="mx-auto flex w-full max-w-[1600px] flex-col items-center justify-between gap-3 px-4 text-xs text-zinc-500 sm:flex-row sm:px-8 md:px-10 lg:px-12 xl:px-16">
+          <span>ShelfMind (SoloShip) · Read · Recall · Rise</span>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <a href="#classics" className="transition hover:text-zinc-200">
+              Classics
+            </a>
+            <a href="#faq" className="transition hover:text-zinc-200">
+              FAQ
+            </a>
+            <a href="/llms.txt" className="transition hover:text-zinc-200">
+              llms.txt
+            </a>
+            <a
+              href={REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="transition hover:text-zinc-200"
+            >
+              GitHub
+            </a>
+            <span>Sarvam Year-End Hackathon · Resolution 01</span>
+          </div>
         </div>
       </footer>
     </div>

@@ -135,8 +135,18 @@ CREATE TABLE IF NOT EXISTS room_members (
     UNIQUE (room_id, user_id)
 );
 
+CREATE INDEX IF NOT EXISTS idx_users_lower_username ON users (lower(username));
+CREATE INDEX IF NOT EXISTS idx_books_lower_title ON books (lower(title));
+CREATE INDEX IF NOT EXISTS idx_sections_book ON book_sections (book_id, chapter_num, section_idx);
+CREATE INDEX IF NOT EXISTS idx_progress_user_id ON user_book_progress (user_id);
+CREATE INDEX IF NOT EXISTS idx_progress_book_score ON user_book_progress (book_id, book_score DESC);
+CREATE INDEX IF NOT EXISTS idx_overall_score ON user_overall_stats (overall_score DESC);
+CREATE INDEX IF NOT EXISTS idx_attempts_user_time ON recall_attempts (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_rooms_invite_code ON reading_rooms (invite_code);
+CREATE INDEX IF NOT EXISTS idx_rooms_active_created ON reading_rooms (is_active, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_room_members_status ON room_members (room_id, status);
+CREATE INDEX IF NOT EXISTS idx_room_members_user_status ON room_members (user_id, status);
+CREATE INDEX IF NOT EXISTS idx_room_members_room_requested ON room_members (room_id, requested_at ASC);
 """
 
 

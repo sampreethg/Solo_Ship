@@ -178,7 +178,7 @@ class ArenaStore:
                 raw_lang = str(u_row["preferred_lang"] or "en").strip().lower()
                 pref_locale: SupportedLanguage = _LANG_DB_TO_LOCALE.get(raw_lang, "en-IN")
                 streak = max(1, int(u_row["streak_days"] or 1))
-                last_read = str(u_row["last_read_date"] or "")
+                last_read = str(u_row["last_read_date"] or "")[:10]
                 created_at = str(u_row["created_at"] or "")
 
                 prog_rows = conn.execute(
@@ -230,7 +230,7 @@ class ArenaStore:
                     "recall_accuracy": recall_accuracy,
                     "streak_days": streak,
                     "verified_sessions": verified_sessions,
-                    "last_active_date": last_read or date.today().isoformat(),
+                    "last_active_date": last_read,
                 }
                 if created_at:
                     kwargs["created_at"] = created_at
@@ -238,10 +238,34 @@ class ArenaStore:
         except Exception as exc:
             logger.debug("Cold-start hydration skipped for %s: %s", key, exc)
 
+    def _persist_streak_to_db(self, username: str, streak_days: int, last_active_date: str) -> None:
+        """Persist updated streak_days, best_streak_days, and last_read_date to the DB."""
+        try:
+            with get_conn() as conn:
+                row = conn.execute(
+                    "SELECT id, best_streak_days FROM users WHERE lower(username) = lower(?)",
+                    (username,),
+                ).fetchone()
+                if not row:
+                    return
+                new_best = max(int(row["best_streak_days"] or 1), int(streak_days))
+                conn.execute(
+                    """
+                    UPDATE users
+                    SET streak_days = ?, best_streak_days = ?, last_read_date = ?
+                    WHERE id = ?
+                    """,
+                    (int(streak_days), new_best, last_active_date, str(row["id"])),
+                )
+                conn.commit()
+        except Exception as exc:
+            logger.warning("Failed to persist streak for %s: %s", username, exc)
+
     def get_or_create_user(self, username: str, preferred_language: Optional[str] = "en-IN") -> UserProfile:
         key = username.strip()
         self.ensure_user_hydrated(key)
         today = date.today()
+        today_iso = today.isoformat()
         if key not in self.users:
             lang: SupportedLanguage = (
                 preferred_language  # type: ignore[assignment]
@@ -251,25 +275,30 @@ class ArenaStore:
             self.users[key] = UserProfile(
                 username=key,
                 preferred_language=lang,
-                last_active_date=today.isoformat(),
+                last_active_date=today_iso,
                 streak_days=1,
             )
             self.reader_book_stats.setdefault(key, {})
+            self._persist_streak_to_db(key, 1, today_iso)
             return self.users[key]
 
         user = self.users[key]
+        prev_streak = user.streak_days
+        prev_last_active = user.last_active_date or ""
         if preferred_language in ("en-IN", "hi-IN", "ta-IN"):
             user.preferred_language = preferred_language  # type: ignore[assignment]
-        if user.last_active_date:
+        if prev_last_active:
             try:
-                last_dt = date.fromisoformat(user.last_active_date)
+                last_dt = date.fromisoformat(prev_last_active[:10])
                 if last_dt == today - timedelta(days=1):
                     user.streak_days += 1
                 elif last_dt < today - timedelta(days=1):
                     user.streak_days = 1
             except ValueError:
                 pass
-        user.last_active_date = today.isoformat()
+        user.last_active_date = today_iso
+        if user.streak_days != prev_streak or prev_last_active != today_iso:
+            self._persist_streak_to_db(key, user.streak_days, today_iso)
         return user
 
     def update_reader_book_result(

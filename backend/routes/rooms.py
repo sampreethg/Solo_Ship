@@ -129,11 +129,18 @@ async def list_my_rooms(
         rows = conn.execute(
             """
             SELECT r.id, r.name, r.invite_code, r.book_id, b.title AS book_title, m.role, m.status,
-                   (SELECT COUNT(*) FROM room_members p WHERE p.room_id = r.id AND p.status = 'pending') AS pending_count,
-                   (SELECT COUNT(*) FROM room_members a WHERE a.room_id = r.id AND a.status = 'accepted') AS member_count
+                   COALESCE(counts.pending_count, 0) AS pending_count,
+                   COALESCE(counts.member_count, 0) AS member_count
             FROM reading_rooms r
             JOIN room_members m ON m.room_id = r.id
             LEFT JOIN books b ON b.id = r.book_id
+            LEFT JOIN (
+                SELECT room_id,
+                       SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_count,
+                       SUM(CASE WHEN status = 'accepted' THEN 1 ELSE 0 END) AS member_count
+                FROM room_members
+                GROUP BY room_id
+            ) counts ON counts.room_id = r.id
             WHERE m.user_id = ? AND m.status != 'rejected' AND r.is_active = TRUE
             ORDER BY r.created_at DESC
             """,

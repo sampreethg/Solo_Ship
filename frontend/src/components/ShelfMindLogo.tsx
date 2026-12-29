@@ -13,6 +13,7 @@ export function ShelfMindLogo({
       alt="SoloShip Logo"
       width={size}
       height={size}
+      decoding="async"
       style={{ width: size, height: size }}
       className={`rounded-xl object-cover ${className}`}
     />

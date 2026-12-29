@@ -231,6 +231,10 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+const _sectionCache = new Map<string, BookSection>();
+let _booksListCache: { data: BookRecord[]; ts: number } | null = null;
+const _BOOKS_CACHE_TTL_MS = 60_000;
+
 export const api = {
   getMe: () => apiFetch<AuthUserResponse>("/api/auth/me"),
   login: (payload: { username: string; password: string }) =>
@@ -252,10 +256,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  logout: () =>
-    apiFetch<{ status: string }>("/api/auth/logout", {
+  logout: () => {
+    _booksListCache = null;
+    _sectionCache.clear();
+    return apiFetch<{ status: string }>("/api/auth/logout", {
       method: "POST",
-    }),
+    });
+  },
   updatePreferences: (payload: {
     preferred_lang?: string;
     theme_pref?: "light" | "dark";
@@ -270,21 +277,44 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ username, preferred_language }),
     }),
-  listBooks: () => apiFetch<BookRecord[]>("/api/books?include_text=false"),
-  getBookSection: (bookId: string, sectionId: string) =>
-    apiFetch<BookSection>(`/api/books/${encodeURIComponent(bookId)}/sections/${encodeURIComponent(sectionId)}`),
+  listBooks: async () => {
+    const now = Date.now();
+    if (_booksListCache && now - _booksListCache.ts < _BOOKS_CACHE_TTL_MS) {
+      return _booksListCache.data;
+    }
+    const data = await apiFetch<BookRecord[]>("/api/books?include_text=false");
+    _booksListCache = { data, ts: now };
+    return data;
+  },
+  getBookSection: async (bookId: string, sectionId: string) => {
+    const key = `${bookId}:${sectionId}`;
+    const cached = _sectionCache.get(key);
+    if (cached) return cached;
+    const data = await apiFetch<BookSection>(
+      `/api/books/${encodeURIComponent(bookId)}/sections/${encodeURIComponent(sectionId)}`
+    );
+    _sectionCache.set(key, data);
+    return data;
+  },
+  clearClientCaches: () => {
+    _booksListCache = null;
+    _sectionCache.clear();
+  },
   getProgress: () => apiFetch<ProgressResponse>("/api/progress"),
-  ingestBookText: (payload: {
+  ingestBookText: async (payload: {
     title: string;
     author?: string;
     page_count: number;
     source_language?: SupportedLanguage;
     content: string;
-  }) =>
-    apiFetch<BookRecord>("/api/books/ingest", {
+  }) => {
+    const created = await apiFetch<BookRecord>("/api/books/ingest", {
       method: "POST",
       body: JSON.stringify(payload),
-    }),
+    });
+    _booksListCache = null;
+    return created;
+  },
   ingestBookPdf: async (formData: FormData): Promise<BookRecord> => {
     const res = await fetch(`${API_BASE}/api/books/ingest/pdf`, {
       method: "POST",
@@ -294,6 +324,7 @@ export const api = {
     if (!res.ok) {
       throw new Error(await parseErrorDetail(res, "Upload failed"));
     }
+    _booksListCache = null;
     return res.json() as Promise<BookRecord>;
   },
   generateRecall: (payload: {

@@ -1,0 +1,58 @@
+# ShelfMind (SoloShip) — Complete Reference
+
+> **Read. Recall. Rise.** — Anonymous reading and active-recall arena powered by Sarvam AI.
+
+## What Is ShelfMind?
+ShelfMind (also known as SoloShip) is a web-based reading companion and competitive active-recall arena built for the Sarvam Year-End Hackathon (Resolution 01: Read More Books). It helps readers turn passive reading into long-term memory without sacrificing privacy.
+
+Unlike traditional reading trackers that only count pages or minutes, ShelfMind verifies comprehension section by section using grounded AI-generated recall questions, source citations, and fair scale-aware leaderboards.
+
+## Who Is It For?
+- **Daily Readers:** Build a consistent reading cadence with distraction-free sections, adjustable typography, streaks, and visible progress.
+- **Students & Self-Learners:** Move beyond passive highlighting with citation-backed active recall checks.
+- **Friends & Book Clubs:** Create private reading rooms with shareable invite links, owner approval for join requests, and room-only leaderboards.
+- **Audio-First & Multilingual Listeners:** Read in English and listen section by section in English (`en-IN`), Hindi (`hi-IN`), or Tamil (`ta-IN`).
+
+## How It Works: Read -> Recall -> Rise
+1. **Read:** Open a public-domain classic or upload a PDF to extract clean chapters. Read one focused section at a time or generate preferred-language audio narration.
+2. **Recall:** Answer grounded questions generated from the passage you just read. Type in English or tap the microphone to speak in your own language. Submissions are graded with exact excerpt citations and confidence calibration.
+3. **Rise:** Track reading streaks, badges, and scale-aware rankings across Per-Book, Overall, and private reading room leaderboards.
+
+## Included Public-Domain Classics
+All built-in books are sourced from Project Gutenberg (public domain):
+1. **Meditations** by Marcus Aurelius — Stoic reflections on self-discipline, clarity, gratitude, and rational living.
+2. **The Art of War** by Sun Tzu — Timeless principles of strategy, preparation, and calm decision-making.
+3. **The Prince** by Niccolò Machiavelli — Classic political philosophy examining leadership, realism, and statecraft.
+4. **Siddhartha** by Hermann Hesse — A philosophical novel about self-discovery, inner peace, and lived wisdom.
+5. **As a Man Thinketh** by James Allen — Concise essay on how deliberate thought shapes character, purpose, and action.
+
+## Sarvam AI Architecture
+- **Sarvam 105B (`sarvam-105b`):** Grounded recall question generation and semantic answer grading with excerpt citations.
+- **Bulbul TTS (`bulbul:v3`):** Lazy section-level audio narration in `en-IN`, `hi-IN`, and `ta-IN`, cached privately and served via short-lived signed URLs.
+- **Mayura & Sarvam-Translate (`mayura:v1`, `sarvam-translate:v1`):** Narration translation and voice-answer translation into English.
+- **Saaras V4 (`saaras:v4`):** Speech-to-text microphone input so readers can answer recall checks in their own language.
+- **Sarvam Prism (`sarvam-prism`):** Calibrated difficulty and recall confidence verification.
+- **Sarvam Document AI:** PDF chapter and section extraction in My Library. The raw PDF file is discarded after extraction.
+
+## Privacy & Security
+- **Zero PII:** Anonymous username and password only. No email address, phone number, or social login.
+- **Password Recovery:** One-time recovery code (`SM-XXXX-XXXX-XXXX`) issued at registration.
+- **Hardened Auth:** `scrypt` password hashing, brute-force lockout, `HttpOnly` + `SameSite=Strict` session cookies, CSRF `Origin` checks, and `logout-all` session revocation.
+- **Data Protection:** Row Level Security (RLS) on Postgres, private audio storage with signed URLs, sliding-window rate limits, and section-only content delivery.
+
+## Frequently Asked Questions
+
+### What is ShelfMind (SoloShip)?
+ShelfMind (built as SoloShip for the Sarvam Year-End Hackathon) is an anonymous, distraction-free reading and active-recall web app. You read books section by section, optionally listen in English, Hindi, or Tamil, and answer citation-backed comprehension checks to build real retention.
+
+### Does ShelfMind require an email address or phone number?
+No. ShelfMind is zero-PII by design. You create an account with only an anonymous username and password, and receive a one-time recovery code for password resets.
+
+### Which languages are supported for audio narration and voice recall?
+Audio narration supports English (`en-IN`), Hindi (`hi-IN`), and Tamil (`ta-IN`) using Sarvam Bulbul v3 TTS and Mayura translation. For voice recall, Saaras V4 transcribes speech in your own language and translates it to English for grading.
+
+### Is ShelfMind free to use?
+Yes. ShelfMind is a free web platform with built-in public-domain classics.
+
+### Where is the source code?
+GitHub: https://github.com/sampreethg/Solo_Ship

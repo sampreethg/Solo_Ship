@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 import uuid
 from pathlib import Path
 from typing import List, Optional
@@ -379,38 +380,79 @@ def _persist_book_progress(
         logger.warning("Failed to persist book progress for %s: %s", username, exc)
 
 
+_LB_CACHE_TTL_SEC = 15.0
+_lb_cache_ts: float = 0.0
+_lb_cache_stats: dict[str, dict[str, ReaderBookStats]] = {}
+_lb_cache_users: dict[str, int] = {}
+
+
+def invalidate_leaderboard_cache() -> None:
+    global _lb_cache_ts
+    _lb_cache_ts = 0.0
+
+
+def _load_leaderboard_snapshot(
+    force_refresh: bool = False,
+) -> tuple[dict[str, dict[str, ReaderBookStats]], dict[str, int]]:
+    """Single-connection DB snapshot for Per-Book, Overall, and Room leaderboards."""
+    global _lb_cache_ts, _lb_cache_stats, _lb_cache_users
+
+    now = time.monotonic()
+    use_cached_db = not force_refresh and _lb_cache_ts > 0 and (now - _lb_cache_ts) < _LB_CACHE_TTL_SEC
+
+    if use_cached_db:
+        merged: dict[str, dict[str, ReaderBookStats]] = {
+            uname: dict(bmap) for uname, bmap in _lb_cache_stats.items()
+        }
+        all_users = dict(_lb_cache_users)
+    else:
+        db_stats: dict[str, dict[str, ReaderBookStats]] = {}
+        all_users = {}
+        try:
+            with get_conn() as conn:
+                rows = conn.execute(
+                    """
+                    SELECT u.username, u.streak_days, p.book_id, p.test_mark, p.tests_taken, b.title, b.total_pages
+                    FROM user_book_progress p
+                    JOIN users u ON u.id = p.user_id
+                    LEFT JOIN books b ON b.id = p.book_id
+                    """
+                ).fetchall()
+                u_rows = conn.execute("SELECT username, streak_days FROM users").fetchall()
+            for r in rows:
+                uname = str(r["username"])
+                bid = store.resolve_book_slug(str(r["book_id"]), r["title"])
+                pages = int(r["total_pages"] or (store.books[bid].page_count if bid in store.books else 120))
+                db_stats.setdefault(uname, {})[bid] = ReaderBookStats(
+                    username=uname,
+                    book_id=bid,
+                    page_count=pages,
+                    recall_accuracy=float(r["test_mark"] or 0.0) / 100.0,
+                    verified_sessions=int(r["tests_taken"] or 0),
+                    streak_days=max(1, int(r["streak_days"] or 1)),
+                    prism_confidence=0.88,
+                )
+            for r in u_rows:
+                all_users[str(r["username"])] = max(1, int(r["streak_days"] or 1))
+            _lb_cache_stats = db_stats
+            _lb_cache_users = all_users
+            _lb_cache_ts = now
+        except Exception as exc:
+            logger.warning("Failed to load leaderboard stats from DB: %s", exc)
+        merged = {uname: dict(bmap) for uname, bmap in db_stats.items()}
+
+    # Overlay freshest in-memory stats for active sessions (no extra DB round-trips)
+    for uname, bmap in store.reader_book_stats.items():
+        if bmap:
+            merged.setdefault(uname, {}).update(bmap)
+    for uname, uprofile in store.users.items():
+        all_users[uname] = max(1, int(uprofile.streak_days or 1))
+    return merged, all_users
+
+
 def _load_leaderboard_stats_from_db() -> dict[str, dict[str, ReaderBookStats]]:
     """Single source of truth for both Per-Book and Overall leaderboards."""
-    merged: dict[str, dict[str, ReaderBookStats]] = {
-        uname: dict(bmap) for uname, bmap in store.reader_book_stats.items()
-    }
-    try:
-        with get_conn() as conn:
-            rows = conn.execute(
-                """
-                SELECT u.username, u.streak_days, p.book_id, p.test_mark, p.tests_taken, b.title, b.total_pages
-                FROM user_book_progress p
-                JOIN users u ON u.id = p.user_id
-                LEFT JOIN books b ON b.id = p.book_id
-                """
-            ).fetchall()
-        for r in rows:
-            uname = str(r["username"])
-            bid = store.resolve_book_slug(str(r["book_id"]), r["title"])
-            if bid in merged.get(uname, {}):
-                continue
-            pages = int(r["total_pages"] or (store.books[bid].page_count if bid in store.books else 120))
-            merged.setdefault(uname, {})[bid] = ReaderBookStats(
-                username=uname,
-                book_id=bid,
-                page_count=pages,
-                recall_accuracy=float(r["test_mark"] or 0.0) / 100.0,
-                verified_sessions=int(r["tests_taken"] or 0),
-                streak_days=max(1, int(r["streak_days"] or 1)),
-                prism_confidence=0.88,
-            )
-    except Exception as exc:
-        logger.warning("Failed to load leaderboard stats from DB: %s", exc)
+    merged, _ = _load_leaderboard_snapshot()
     return merged
 
 
@@ -468,6 +510,7 @@ async def recall_submit(
     b_stats = store.reader_book_stats[session.username][book.book_id]
     b_score = per_book_score(b_stats)
     _persist_book_progress(session.username, book, b_stats, b_score)
+    invalidate_leaderboard_cache()
 
     return RecallSubmitResponse(
         session_id=session.session_id,
@@ -580,14 +623,47 @@ async def get_book_leaderboard(
 async def get_overall_leaderboard(
     current_user: AuthUser = Depends(get_current_user),
 ) -> LeaderboardResponse:
-    """Return the overall weighted leaderboard across all books (DB-backed single source of truth)."""
-    all_stats = _load_leaderboard_stats_from_db()
+    """Return the overall weighted leaderboard across all books and registered users."""
+    all_stats, all_users = _load_leaderboard_snapshot()
     stats_by_reader = {
         username: list(books_map.values())
         for username, books_map in all_stats.items()
     }
     raw_rows = overall_leaderboard(stats_by_reader)
-    entries = [LeaderboardEntry(**row) for row in raw_rows]
+
+    # Ensure every registered/logged-in user appears on the overall leaderboard
+    # even before completing their first recall check.
+    seen_lower = {str(r["username"]).lower() for r in raw_rows}
+    all_users.setdefault(current_user.username, max(1, int(current_user.streak_days or 1)))
+
+    for uname, streak in all_users.items():
+        if uname.lower() in seen_lower:
+            continue
+        raw_rows.append(
+            {
+                "username": uname,
+                "score": 0.0,
+                "recall_accuracy": 0.0,
+                "books_read": 0,
+                "streak_days": streak,
+                "verified_sessions": 0,
+                "rank": 0,
+            }
+        )
+        seen_lower.add(uname.lower())
+
+    raw_rows.sort(
+        key=lambda r: (
+            -float(r["score"]),
+            -float(r["recall_accuracy"]),
+            -int(r["verified_sessions"]),
+            str(r["username"]).lower(),
+        )
+    )
+    entries = [
+        LeaderboardEntry(**{**row, "rank": idx})
+        for idx, row in enumerate(raw_rows, start=1)
+    ]
     return LeaderboardResponse(
         scope="overall",
         entries=entries,

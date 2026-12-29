@@ -159,3 +159,101 @@ def test_private_room_invite_and_approval_flow() -> None:
     names = {e["username"] for e in lb.json()["entries"]}
     assert owner_name in names
     assert friend_name in names
+
+
+def test_streak_persistence_increment_and_reset() -> None:
+    from datetime import date, timedelta
+
+    from backend.db.database import get_conn
+    from backend.store import store
+
+    client = TestClient(app)
+    uname = f"streak_{_uid()}"
+    reg = client.post("/api/auth/register", json={"username": uname, "password": "StrongPass123"})
+    assert reg.status_code == 200
+
+    today = date.today()
+    yesterday_iso = (today - timedelta(days=1)).isoformat()
+    three_days_ago_iso = (today - timedelta(days=3)).isoformat()
+
+    # Registration sets last_read_date to today and streak_days/best_streak_days to 1
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT streak_days, best_streak_days, last_read_date FROM users WHERE lower(username) = lower(?)",
+            (uname,),
+        ).fetchone()
+    assert int(row["streak_days"]) == 1
+    assert int(row["best_streak_days"]) == 1
+    assert str(row["last_read_date"])[:10] == today.isoformat()
+
+    # Simulate returning the next day after a cold start (in-memory cache cleared)
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE users SET last_read_date = ? WHERE lower(username) = lower(?)",
+            (yesterday_iso, uname),
+        )
+        conn.commit()
+    store.users.pop(uname, None)
+    store.reader_book_stats.pop(uname, None)
+
+    sess = client.post("/api/session", json={"username": uname, "preferred_language": "en-IN"})
+    assert sess.status_code == 200
+    assert sess.json()["streak_days"] == 2
+
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT streak_days, best_streak_days, last_read_date FROM users WHERE lower(username) = lower(?)",
+            (uname,),
+        ).fetchone()
+    assert int(row["streak_days"]) == 2
+    assert int(row["best_streak_days"]) == 2
+    assert str(row["last_read_date"])[:10] == today.isoformat()
+
+    # Same-day reload stays idempotent at 2
+    store.users.pop(uname, None)
+    store.reader_book_stats.pop(uname, None)
+    sess2 = client.post("/api/session", json={"username": uname, "preferred_language": "en-IN"})
+    assert sess2.status_code == 200
+    assert sess2.json()["streak_days"] == 2
+
+    # Missing a day resets streak_days to 1 while preserving best_streak_days = 2
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE users SET last_read_date = ? WHERE lower(username) = lower(?)",
+            (three_days_ago_iso, uname),
+        )
+        conn.commit()
+    store.users.pop(uname, None)
+    store.reader_book_stats.pop(uname, None)
+
+    sess3 = client.post("/api/session", json={"username": uname, "preferred_language": "en-IN"})
+    assert sess3.status_code == 200
+    assert sess3.json()["streak_days"] == 1
+
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT streak_days, best_streak_days, last_read_date FROM users WHERE lower(username) = lower(?)",
+            (uname,),
+        ).fetchone()
+    assert int(row["streak_days"]) == 1
+    assert int(row["best_streak_days"]) == 2
+    assert str(row["last_read_date"])[:10] == today.isoformat()
+
+
+def test_overall_leaderboard_includes_all_registered_users() -> None:
+    client = TestClient(app)
+    uname = f"newbie_{_uid()}"
+    reg = client.post("/api/auth/register", json={"username": uname, "password": "StrongPass123"})
+    assert reg.status_code == 200
+
+    res = client.get("/api/leaderboards/overall")
+    assert res.status_code == 200
+    data = res.json()
+    names = [e["username"] for e in data["entries"]]
+    assert uname in names
+    assert data["total_readers"] == len(data["entries"])
+    assert [e["rank"] for e in data["entries"]] == list(range(1, len(data["entries"]) + 1))
+
+    me_entry = next(e for e in data["entries"] if e["username"] == uname)
+    assert me_entry["score"] == 0.0
+    assert me_entry["streak_days"] >= 1

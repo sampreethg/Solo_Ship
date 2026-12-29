@@ -12,6 +12,7 @@ import re
 import secrets
 import time
 import uuid
+from datetime import date
 from typing import Optional
 from urllib.parse import urlparse
 
@@ -421,19 +422,23 @@ async def register(
             if existing:
                 raise HTTPException(status_code=409, detail="Username is already taken.")
 
+            today_iso = date.today().isoformat()
             conn.execute(
                 """
                 INSERT INTO users
-                    (id, username, password_hash, recovery_code_hash, preferred_lang, streak_days, best_streak_days)
-                VALUES (?, ?, ?, ?, ?, 1, 1)
+                    (id, username, password_hash, recovery_code_hash, preferred_lang, streak_days, best_streak_days, last_read_date)
+                VALUES (?, ?, ?, ?, ?, 1, 1, ?)
                 """,
-                (user_id, username, pw_hash, recovery_hash, payload.preferred_lang),
+                (user_id, username, pw_hash, recovery_hash, payload.preferred_lang, today_iso),
             )
             conn.execute(
                 "INSERT INTO user_overall_stats (user_id) VALUES (?)",
                 (user_id,),
             )
             conn.commit()
+        from backend.routes.arena import invalidate_leaderboard_cache
+
+        invalidate_leaderboard_cache()
     except HTTPException:
         raise
     except Exception as exc:

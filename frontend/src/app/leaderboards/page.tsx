@@ -26,12 +26,22 @@ export default function LeaderboardsPage() {
     setErrorMsg("");
     (async () => {
       try {
-        const [overall, perBook] = await Promise.all([
+        const [overallRes, perBookRes] = await Promise.allSettled([
           api.getOverallLeaderboard(),
           bookId ? api.getBookLeaderboard(bookId) : Promise.resolve(null),
         ]);
-        setOverallBoard(overall);
-        if (perBook) setBookBoard(perBook);
+        if (overallRes.status === "fulfilled") {
+          setOverallBoard(overallRes.value);
+        } else {
+          setErrorMsg(
+            overallRes.reason instanceof Error
+              ? overallRes.reason.message
+              : "Could not load leaderboard rankings."
+          );
+        }
+        if (perBookRes.status === "fulfilled" && perBookRes.value) {
+          setBookBoard(perBookRes.value);
+        }
       } catch (err) {
         setErrorMsg(
           err instanceof Error ? err.message : "Could not load leaderboard rankings."

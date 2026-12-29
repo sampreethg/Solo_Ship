@@ -121,12 +121,34 @@ export default function RoomsPage() {
   const handleRespond = async (roomId: string, userId: string, action: "accept" | "reject") => {
     setMsg("");
     setErrorMsg("");
+
+    const prevMembers = members;
+    const prevRooms = rooms;
+    const nextStatus = action === "accept" ? "accepted" : "rejected";
+
+    // Optimistic UI: update member list and room counts immediately
+    setMembers((curr) =>
+      curr.map((m) => (m.user_id === userId ? { ...m, status: nextStatus } : m))
+    );
+    setRooms((curr) =>
+      curr.map((r) => {
+        if (r.id !== roomId) return r;
+        const pending_count = Math.max(0, r.pending_count - 1);
+        const member_count = action === "accept" ? r.member_count + 1 : r.member_count;
+        return { ...r, pending_count, member_count };
+      })
+    );
+    setMsg(action === "accept" ? "Member accepted into room." : "Member request declined.");
+
     try {
       await api.respondRoomMember(roomId, userId, action);
-      setMsg(action === "accept" ? "Member accepted into room." : "Member request declined.");
-      await loadMembers(roomId);
-      await loadRooms();
+      void loadMembers(roomId);
+      void loadRooms();
     } catch (err) {
+      // Roll back optimistic state if the server rejects the change
+      setMembers(prevMembers);
+      setRooms(prevRooms);
+      setMsg("");
       setErrorMsg(err instanceof Error ? err.message : "Could not update member request.");
     }
   };
