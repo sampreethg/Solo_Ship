@@ -12,6 +12,7 @@ import {
   EyeOff,
   KeyRound,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { ShelfMindLogo } from "@/components/ShelfMindLogo";
@@ -144,6 +145,23 @@ function LoginPageContent() {
     navigator.clipboard?.writeText(issuedCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleDemoJudge = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      const user = await api.demoLogin();
+      await hydrateAfterAuth(user);
+      router.replace(safeNext);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Demo login unavailable right now."
+      );
+      setShakeKey((k) => k + 1);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -388,6 +406,27 @@ function LoginPageContent() {
                   : "Sign In"}
               </motion.button>
             </motion.form>
+
+            <div className="my-4 flex items-center gap-3 text-[11px] text-zinc-500">
+              <span className="h-px flex-1 bg-white/10" />
+              <span>or</span>
+              <span className="h-px flex-1 bg-white/10" />
+            </div>
+
+            <motion.button
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.98 }}
+              type="button"
+              onClick={handleDemoJudge}
+              disabled={loading}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-400/35 bg-indigo-500/10 py-2.5 text-xs font-semibold text-indigo-200 transition hover:border-indigo-400/60 hover:bg-indigo-500/20 disabled:opacity-50"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-indigo-300" aria-hidden="true" />
+              <span>Try as Hackathon Judge</span>
+            </motion.button>
+            <p className="mt-1.5 text-center text-[10px] text-zinc-500">
+              One-click demo account (@hackathon_judge) · No signup required
+            </p>
 
             <div className="mt-5 flex items-center justify-between text-[11px] text-zinc-400">
               <Link

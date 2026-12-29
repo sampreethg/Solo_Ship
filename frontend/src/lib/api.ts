@@ -293,6 +293,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  demoLogin: () =>
+    apiFetch<AuthUserResponse>("/api/auth/demo", {
+      method: "POST",
+    }),
   register: (payload: { username: string; password: string; preferred_lang: string }) =>
     apiFetch<AuthUserResponse>("/api/auth/register", {
       method: "POST",

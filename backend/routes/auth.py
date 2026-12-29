@@ -493,6 +493,86 @@ async def register(
     )
 
 
+_DEMO_JUDGE_USERNAME = "hackathon_judge"
+
+
+@router.post("/demo", response_model=AuthUserResponse)
+async def demo_login(
+    request: Request,
+    response: Response,
+) -> AuthUserResponse:
+    """One-click anonymous demo login for Hackathon judges (no hardcoded client credentials)."""
+    _check_csrf_origin(request)
+    if os.getenv("DEMO_LOGIN_ENABLED", "1").strip().lower() in ("0", "false", "no", "off"):
+        raise HTTPException(status_code=403, detail="Demo login is disabled.")
+
+    today_iso = date.today().isoformat()
+    try:
+        with get_conn() as conn:
+            row = conn.execute(
+                """
+                SELECT id, username, token_version, preferred_lang,
+                       theme_pref, streak_days, best_streak_days
+                FROM users WHERE lower(username) = lower(?)
+                """,
+                (_DEMO_JUDGE_USERNAME,),
+            ).fetchone()
+
+            if row:
+                user_id = str(row["id"])
+                username = str(row["username"])
+                token_version = int(row["token_version"] or 1)
+                preferred_lang = str(row["preferred_lang"] or "en")
+                theme_pref = str(row["theme_pref"] or "light")
+                streak_days = int(row["streak_days"] or 1)
+                best_streak_days = int(row["best_streak_days"] or 1)
+            else:
+                user_id = str(uuid.uuid4())
+                username = _DEMO_JUDGE_USERNAME
+                token_version = 1
+                preferred_lang = "en"
+                theme_pref = "dark"
+                streak_days = 1
+                best_streak_days = 1
+                random_pw = secrets.token_urlsafe(32)
+                pw_hash = _hash_secret(random_pw)
+                conn.execute(
+                    """
+                    INSERT INTO users
+                        (id, username, password_hash, recovery_code_hash, preferred_lang, theme_pref, streak_days, best_streak_days, last_read_date)
+                    VALUES (?, ?, ?, NULL, ?, ?, 1, 1, ?)
+                    """,
+                    (user_id, username, pw_hash, preferred_lang, theme_pref, today_iso),
+                )
+                conn.execute(
+                    "INSERT INTO user_overall_stats (user_id) VALUES (?)",
+                    (user_id,),
+                )
+                conn.commit()
+                from backend.routes.arena import invalidate_leaderboard_cache
+
+                invalidate_leaderboard_cache()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Demo judge login failure: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=500,
+            detail="Demo login service temporarily unavailable.",
+        ) from exc
+
+    token = _sign_token(user_id, username, token_version)
+    _set_cookie(response, token, request)
+    return AuthUserResponse(
+        id=user_id,
+        username=username,
+        preferred_lang=preferred_lang,
+        theme_pref=theme_pref,
+        streak_days=streak_days,
+        best_streak_days=best_streak_days,
+    )
+
+
 @router.post("/login", response_model=AuthUserResponse)
 async def login(
     payload: AuthLoginRequest,

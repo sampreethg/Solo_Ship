@@ -257,3 +257,24 @@ def test_overall_leaderboard_includes_all_registered_users() -> None:
     me_entry = next(e for e in data["entries"] if e["username"] == uname)
     assert me_entry["score"] == 0.0
     assert me_entry["streak_days"] >= 1
+
+
+def test_demo_judge_login_idempotent_and_safe() -> None:
+    client = TestClient(app)
+    res1 = client.post("/api/auth/demo")
+    assert res1.status_code == 200
+    body1 = res1.json()
+    assert body1["username"] == "hackathon_judge"
+    assert body1.get("access_token") is None
+    assert "password_hash" not in body1
+    assert body1.get("recovery_code") is None
+
+    # Repeat click reuses the same judge account cleanly
+    res2 = client.post("/api/auth/demo")
+    assert res2.status_code == 200
+    assert res2.json()["id"] == body1["id"]
+
+    # Session cookie grants access to /api/auth/me
+    me = client.get("/api/auth/me")
+    assert me.status_code == 200
+    assert me.json()["username"] == "hackathon_judge"
