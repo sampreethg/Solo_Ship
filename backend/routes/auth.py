@@ -197,6 +197,13 @@ def _client_ip(request: Request) -> str:
 def check_csrf_origin(request: Request) -> None:
     """Block cross-site mutating calls when Origin or Referer is untrusted."""
     allowed = {o.rstrip("/") for o in settings.allowed_origins}
+    # Always allow genuine same-origin requests (e.g. Vercel production & preview URLs)
+    req_host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+    if req_host:
+        allowed.add(f"https://{req_host}")
+        if not settings.is_production:
+            allowed.add(f"http://{req_host}")
+
     origin = request.headers.get("origin")
     if origin is not None:
         clean_origin = origin.strip().rstrip("/")

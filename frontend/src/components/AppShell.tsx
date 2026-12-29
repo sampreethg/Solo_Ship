@@ -35,6 +35,50 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const handleThemeSwitch = (
+    nextDark: boolean,
+    e: React.MouseEvent<HTMLButtonElement>
+  ) => {
+    if (nextDark === darkMode) return;
+
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+
+    if (!doc.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setDarkMode(nextDark);
+      return;
+    }
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    const transition = doc.startViewTransition(() => {
+      setDarkMode(nextDark);
+    });
+
+    transition.ready.then(() => {
+      document.documentElement.animate(
+        {
+          clipPath: [
+            `circle(0px at ${x}px ${y}px)`,
+            `circle(${endRadius}px at ${x}px ${y}px)`,
+          ],
+        },
+        {
+          duration: 520,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          pseudoElement: "::view-transition-new(root)",
+        }
+      );
+    });
+  };
+
   const shellBg = darkMode
     ? "bg-[#09090B] text-zinc-100"
     : "bg-[#FAFAFB] text-zinc-900";
@@ -114,7 +158,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <button
                 type="button"
-                onClick={() => setDarkMode(false)}
+                onClick={(e) => handleThemeSwitch(false, e)}
                 aria-pressed={!darkMode}
                 title="Switch to White (Light) mode"
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition-all ${
@@ -128,7 +172,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
               <button
                 type="button"
-                onClick={() => setDarkMode(true)}
+                onClick={(e) => handleThemeSwitch(true, e)}
                 aria-pressed={darkMode}
                 title="Switch to Black (Dark) mode"
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition-all ${
