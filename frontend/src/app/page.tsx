@@ -24,6 +24,7 @@ import { ProgressBar } from "@/components/ProgressBar";
 import { PublicHome } from "@/components/PublicHome";
 import { AudioWave, ConfettiBurst, CountUp, FloatingParticles } from "@/components/MotionPrimitives";
 import { MicRecallButton } from "@/components/MicRecallButton";
+import { BookPageCurl } from "@/components/BookPageCurl";
 
 type WorkspaceTab = "Read" | "Active Recall" | "Audio Narration" | "Insights";
 const WORKSPACE_TABS: WorkspaceTab[] = ["Read", "Active Recall", "Audio Narration", "Insights"];
@@ -440,29 +441,23 @@ export default function HomePage() {
                         </p>
                       </div>
 
-                      <AnimatePresence mode="wait">
-                        <motion.div
-                          key={`${selectedBook.book_id}-${currentSection?.section_id}`}
-                          initial={{ opacity: 0, x: 10 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          exit={{ opacity: 0, x: -10 }}
-                          transition={{ duration: 0.22 }}
-                          className="relative"
-                        >
-                          <p
-                            className={`leading-relaxed ${expanded ? "min-h-[160px]" : ""} ${darkMode ? "text-slate-200" : "text-slate-700"}`}
-                            style={{ fontSize: `${fontScale}px` }}
-                          >
-                            {loadingSection ? "Loading section…" : sectionText || currentSection?.text}
-                          </p>
-                          <div
-                            aria-hidden="true"
-                            className="pointer-events-none select-none absolute bottom-1 right-2 text-[10px] font-medium tracking-wider opacity-[0.18]"
-                          >
-                            ShelfMind · @{profile.username}
-                          </div>
-                        </motion.div>
-                      </AnimatePresence>
+                      <BookPageCurl
+                        bookId={selectedBook.book_id}
+                        bookTitle={selectedBook.title}
+                        sections={sections}
+                        activeIndex={selectedSectionIdx}
+                        onPageChange={(nextIdx) => {
+                          setSelectedSectionIdx(nextIdx);
+                          const nextSec = sections[nextIdx];
+                          if (selectedBook && nextSec) {
+                            markSectionViewed(selectedBook.book_id, nextSec.section_id);
+                          }
+                        }}
+                        fontScale={fontScale}
+                        darkMode={darkMode}
+                        expanded={expanded}
+                        username={profile.username}
+                      />
 
                       <div className="flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100">
                         <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
