@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { MotionConfig } from "framer-motion";
+import { LoadingEdgeGlow } from "./LoadingEdgeGlow";
 import {
   api,
   AuthUserResponse,
@@ -442,7 +443,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         markNarrationUsed,
       }}
     >
-      <MotionConfig reducedMotion="user">{children}</MotionConfig>
+      <MotionConfig reducedMotion="user">
+        <LoadingEdgeGlow active={!authChecked} />
+        {children}
+      </MotionConfig>
     </AppContext.Provider>
   );
 }

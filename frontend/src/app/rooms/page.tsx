@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Check, Copy, LogIn, Mail, Plus, Users, X } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, Copy, LogIn, Mail, Plus, Users, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
 import { useApp } from "@/components/AppProvider";
@@ -174,18 +174,24 @@ export default function RoomsPage() {
         {msg && (
           <div
             role="status"
-            className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+            className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
           >
-            {msg}
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              <strong>Done:</strong> {msg}
+            </span>
           </div>
         )}
 
         {errorMsg && (
           <div
             role="alert"
-            className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300"
+            className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300"
           >
-            {errorMsg}
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              <strong>Error:</strong> {errorMsg}
+            </span>
           </div>
         )}
 

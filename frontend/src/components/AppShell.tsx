@@ -26,7 +26,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!authChecked || !isAuthenticated) {
     return (
       <div
-        className={`flex min-h-screen items-center justify-center ${
+        className={`flex min-h-[100svh] items-center justify-center ${
           darkMode ? "bg-[#09090B] text-zinc-400" : "bg-[#FAFAFB] text-zinc-500"
         }`}
       >
@@ -84,13 +84,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     : "bg-[#FAFAFB] text-zinc-900";
 
   return (
-    <div className={`min-h-screen transition-colors ${shellBg}`}>
+    <div className={`min-h-[100svh] transition-colors ${shellBg}`}>
       <Sidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />
 
-      <div className="flex min-h-screen flex-col lg:pl-[220px]">
+      <div className="flex min-h-[100svh] flex-col lg:pl-[220px]">
         {/* Top Bar */}
         <header
-          className={`sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3 backdrop-blur-md sm:px-8 ${
+          className={`layer-group sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3 backdrop-blur-md sm:px-8 ${
             darkMode
               ? "border-zinc-800/80 bg-[#09090B]/85"
               : "border-zinc-200/80 bg-[#FAFAFB]/85"
@@ -119,7 +119,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </span>
                 <Link
                   href="/settings"
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition ${
+                  className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium transition ${
                     darkMode
                       ? "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700 hover:text-white"
                       : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-900"

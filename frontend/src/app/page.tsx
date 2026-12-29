@@ -3,7 +3,19 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, ChevronDown, ChevronUp, XCircle } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Lightbulb,
+  Maximize2,
+  Minimize2,
+  Moon,
+  Sun,
+  XCircle,
+} from "lucide-react";
 import { api, LeaderboardResponse, NarrateResponse, RecallSession, RecallSubmitResponse } from "@/lib/api";
 import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AppProvider";
@@ -78,9 +90,9 @@ export default function HomePage() {
       : 0;
 
   const cardBg = darkMode
-    ? "bg-slate-900 border-slate-800 text-slate-100"
-    : "bg-white border-slate-200/70 text-slate-900";
-  const mutedText = darkMode ? "text-slate-400" : "text-slate-500";
+    ? "bg-[#111115] border-zinc-800/80 text-zinc-100"
+    : "bg-white border-zinc-200/80 text-zinc-900";
+  const mutedText = darkMode ? "text-zinc-400" : "text-zinc-500";
 
   // Reset section-level state when switching books and fetch leaderboards ONLY when authenticated
   useEffect(() => {
@@ -277,10 +289,10 @@ export default function HomePage() {
           {/* Left Column */}
           <div className="space-y-4">
             {/* Hero Banner */}
-            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#18181B] via-[#27272A] to-[#312E81] p-6 text-white shadow-sm">
+            <div className="layer-group shadow-accent relative overflow-hidden rounded-2xl border border-white/10 bg-[#0B0B10] bg-[radial-gradient(ellipse_80%_90%_at_85%_15%,rgba(99,102,241,0.42),transparent_60%),radial-gradient(ellipse_60%_70%_at_10%_90%,rgba(49,46,129,0.38),transparent_60%)] p-6 text-white">
               <FloatingParticles />
               <svg
-                className="pointer-events-none absolute -bottom-2 right-2 h-36 w-48 opacity-30 sm:opacity-45"
+                className="pointer-events-none absolute -bottom-2 right-2 h-36 w-48 opacity-25 sm:opacity-35"
                 viewBox="0 0 200 140"
                 fill="currentColor"
                 aria-hidden="true"
@@ -288,7 +300,7 @@ export default function HomePage() {
                 <path d="M20 140V80h20V60l10-20 10 20v20h20V40l15-25 15 25v40h20V60l10-20 10 20v20h20v60H20zm70-55a10 10 0 0 1 20 0v55H90V85z" />
               </svg>
               <div className="relative z-10 max-w-md space-y-3">
-                <h1 className="text-2xl font-extrabold leading-tight tracking-tight sm:text-[26px]">
+                <h1 className="font-display text-2xl font-bold leading-tight tracking-tight sm:text-[26px]">
                   Turn Reading into a Competitive Journey
                 </h1>
                 <div className="flex flex-wrap items-center gap-4 pt-1">
@@ -300,9 +312,10 @@ export default function HomePage() {
                         markSectionViewed(selectedBook.book_id, currentSection.section_id);
                       }
                     }}
-                    className="rounded-xl bg-[#352972] px-5 py-2.5 text-xs font-bold text-white shadow transition hover:bg-[#251C54]"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-5 py-2.5 text-xs font-semibold text-white shadow-[0_6px_18px_-4px_rgba(99,102,241,0.55)] transition hover:bg-indigo-400"
                   >
-                    Start Reading →
+                    <span>Start Reading</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                   <span className="font-serif text-lg italic tracking-wide text-white/90">
                     ShelfMind
@@ -408,11 +421,15 @@ export default function HomePage() {
                           ))}
                         </select>
 
-                        <div className="flex items-center gap-1 rounded-lg border border-slate-200/80 p-0.5 dark:border-slate-700">
-                          <button type="button" onClick={() => setFontScale(Math.max(12, fontScale - 1))} className="rounded px-1.5 py-0.5 text-[11px] font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">A-</button>
-                          <button type="button" onClick={() => setFontScale(Math.min(20, fontScale + 1))} className="rounded px-1.5 py-0.5 text-[11px] font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">A+</button>
-                          <button type="button" onClick={() => setDarkMode(!darkMode)} className="rounded px-1.5 py-0.5 text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800">{darkMode ? "☀️" : "🌙"}</button>
-                          <button type="button" onClick={() => setExpanded(!expanded)} className="rounded px-1.5 py-0.5 text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800">{expanded ? "⤡" : "⤢"}</button>
+                        <div className="flex items-center gap-1 rounded-lg border border-zinc-200/80 p-0.5 dark:border-zinc-700">
+                          <button type="button" onClick={() => setFontScale(Math.max(12, fontScale - 1))} aria-label="Decrease font size" className="rounded px-1.5 py-0.5 text-[11px] font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800">A-</button>
+                          <button type="button" onClick={() => setFontScale(Math.min(20, fontScale + 1))} aria-label="Increase font size" className="rounded px-1.5 py-0.5 text-[11px] font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800">A+</button>
+                          <button type="button" onClick={() => setDarkMode(!darkMode)} aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"} className="inline-flex items-center justify-center rounded p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                            {darkMode ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5 text-zinc-600" />}
+                          </button>
+                          <button type="button" onClick={() => setExpanded(!expanded)} aria-label={expanded ? "Collapse reader" : "Expand reader"} className="inline-flex items-center justify-center rounded p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                            {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                          </button>
                         </div>
                       </div>
 
@@ -447,9 +464,12 @@ export default function HomePage() {
                         </motion.div>
                       </AnimatePresence>
 
-                      <div className="rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100">
-                        <span className="font-bold">💡 Quick Recall Tip:</span>{" "}
-                        Pause after this passage and name the author’s core metaphor in your own words.
+                      <div className="flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100">
+                        <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                        <p>
+                          <span className="font-semibold">Quick Recall Tip:</span>{" "}
+                          Pause after this passage and name the author’s core metaphor in your own words.
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -535,9 +555,10 @@ export default function HomePage() {
                   {recallError && (
                     <div
                       role="alert"
-                      className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-300"
+                      className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-700 dark:text-rose-300"
                     >
-                      {recallError}
+                      <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span><strong>Error:</strong> {recallError}</span>
                     </div>
                   )}
 
@@ -680,8 +701,9 @@ export default function HomePage() {
                   </div>
 
                   {narrateError && (
-                    <div role="alert" className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-300">
-                      {narrateError}
+                    <div role="alert" className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-700 dark:text-rose-300">
+                      <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span><strong>Error:</strong> {narrateError}</span>
                     </div>
                   )}
 

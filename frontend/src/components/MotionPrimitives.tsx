@@ -35,6 +35,7 @@ export function FloatingParticles({ className = "" }: { className?: string }) {
             top: p.top,
             width: p.size,
             height: p.size,
+            willChange: "transform, opacity",
           }}
           animate={{
             y: [0, -18, 0],
@@ -90,6 +91,7 @@ export function TiltCard({
         rotateX,
         rotateY,
         transformPerspective: 900,
+        willChange: "transform",
       }}
       whileHover={{ y: -4 }}
       transition={{ duration: 0.2 }}
@@ -159,7 +161,7 @@ export function AudioWave({
         <motion.span
           key={i}
           className="w-[3px] rounded-full bg-indigo-500"
-          style={{ height: 18, transformOrigin: "center" }}
+          style={{ height: 18, transformOrigin: "center", willChange: "transform" }}
           animate={
             active
               ? { scaleY: [0.25, peak, 0.35, peak * 0.8, 0.25] }
@@ -232,6 +234,7 @@ export function ConfettiBurst({ trigger }: { trigger: boolean }) {
             width: p.size,
             height: p.size * 0.65,
             backgroundColor: p.color,
+            willChange: "transform, opacity",
           }}
         />
       ))}

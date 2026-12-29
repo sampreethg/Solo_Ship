@@ -2,6 +2,7 @@
 
 import React from "react";
 import { motion } from "framer-motion";
+import { Award, Crown, Medal } from "lucide-react";
 import { LeaderboardEntry, LeaderboardResponse } from "@/lib/api";
 
 interface Props {
@@ -13,6 +14,10 @@ interface Props {
   darkMode?: boolean;
 }
 
+function getInitials(username: string): string {
+  return username.replace(/^@/, "").slice(0, 2).toUpperCase() || "--";
+}
+
 export function LeaderboardPanel({
   tab,
   onTabChange,
@@ -22,8 +27,9 @@ export function LeaderboardPanel({
   darkMode = false,
 }: Props) {
   const active = tab === "overall" ? overallBoard : bookBoard;
-  const podium = active?.podium || [];
+  const podium = (active?.podium || []).filter((e) => e.score > 0);
   const entries = active?.entries || [];
+  const hasRankedLeaders = podium.length > 0;
 
   const first = podium.find((e) => e.rank === 1);
   const second = podium.find((e) => e.rank === 2);
@@ -59,6 +65,12 @@ export function LeaderboardPanel({
           <PodiumCard entry={first} place={1} delay={0.18} darkMode={darkMode} />
           <PodiumCard entry={third} place={3} delay={0.12} darkMode={darkMode} />
         </div>
+
+        {!hasRankedLeaders && entries.length > 0 && (
+          <p className={`mt-3 text-center text-[11px] ${mutedText}`}>
+            Complete a recall check to claim a podium spot.
+          </p>
+        )}
       </div>
 
       {/* Leaderboard Table Card */}
@@ -139,11 +151,11 @@ export function LeaderboardPanel({
                     }`}
                   >
                     <td className={`px-2.5 py-2.5 font-medium tabular-nums ${mutedText}`}>
-                      {entry.rank}
+                      {entry.score > 0 ? entry.rank : "—"}
                     </td>
                     <td className="px-2.5 py-2.5">
                       <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-[10px] font-semibold text-white dark:bg-indigo-600">
-                        {entry.username.slice(0, 1).toUpperCase()}
+                        {getInitials(entry.username)}
                       </span>
                     </td>
                     <td className="px-2.5 py-2.5 font-medium">
@@ -187,8 +199,8 @@ function PodiumCard({
   const isFirst = place === 1;
   const wrap = isFirst
     ? darkMode
-      ? "border-amber-500/40 bg-amber-500/10 py-4"
-      : "border-amber-200 bg-amber-50/70 py-4"
+      ? "border-amber-500/40 bg-amber-500/10 py-4 shadow-[0_8px_24px_-10px_rgba(245,158,11,0.35)]"
+      : "border-amber-200 bg-amber-50/80 py-4 shadow-[0_8px_22px_-12px_rgba(217,119,6,0.28)]"
     : darkMode
     ? "border-zinc-800 bg-zinc-950/60 py-2.5"
     : "border-zinc-200/80 bg-zinc-50 py-2.5";
@@ -211,16 +223,22 @@ function PodiumCard({
       whileHover={{ y: -3 }}
       className={`flex flex-col items-center rounded-xl border px-2 text-center ${wrap}`}
     >
-      <div className="mb-1 text-sm leading-none" aria-hidden="true">
-        {isFirst ? "👑" : place === 2 ? "🥈" : "🥉"}
+      <div className="mb-1.5 flex h-5 items-center justify-center" aria-hidden="true">
+        {isFirst ? (
+          <Crown className="h-4 w-4 text-amber-500" />
+        ) : place === 2 ? (
+          <Medal className="h-4 w-4 text-zinc-400" />
+        ) : (
+          <Award className="h-4 w-4 text-orange-400" />
+        )}
       </div>
       <div
         className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold ${avatar}`}
       >
-        {entry ? entry.username.slice(0, 2).toUpperCase() : "--"}
+        {entry ? getInitials(entry.username) : "--"}
       </div>
       <p className="mt-1.5 w-full truncate text-[11px] font-semibold">
-        {entry ? entry.username : "Open"}
+        {entry ? `@${entry.username}` : "Open"}
       </p>
       <p className={`text-[10px] tabular-nums ${darkMode ? "text-zinc-400" : "text-zinc-500"}`}>
         {entry ? `${entry.recall_accuracy}% acc` : "—"}
