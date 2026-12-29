@@ -1,4 +1,5 @@
 export type SupportedLanguage = "en-IN" | "hi-IN" | "ta-IN";
+export type RecallDifficulty = "easy" | "medium" | "hard";
 
 export interface UserProfile {
   username: string;
@@ -7,6 +8,16 @@ export interface UserProfile {
   recall_accuracy: number;
   streak_days: number;
   verified_sessions: number;
+}
+
+export interface AuthUserResponse {
+  id: string;
+  username: string;
+  preferred_lang: string;
+  theme_pref: "light" | "dark";
+  streak_days: number;
+  best_streak_days: number;
+  recovery_code?: string | null;
 }
 
 export interface BookSection {
@@ -26,11 +37,22 @@ export interface BookRecord {
   sections: BookSection[];
 }
 
+export interface BookProgressItem {
+  book_id: string;
+  recall_accuracy: number;
+  verified_sessions: number;
+  book_score: number;
+}
+
+export interface ProgressResponse {
+  items: BookProgressItem[];
+}
+
 export interface RecallQuestion {
   question_id: string;
   section_id: string;
   prompt: string;
-  difficulty: "easy" | "medium" | "hard";
+  difficulty: RecallDifficulty;
   expected_keywords: string[];
   reference_excerpt: string;
 }
@@ -97,28 +119,152 @@ export interface LeaderboardResponse {
   total_readers: number;
 }
 
+export interface VoiceTranscribeResult {
+  original_transcript: string;
+  english_text: string;
+  detected_language: string;
+  stt_model: string;
+  translation_model: string;
+  mode: string;
+  message?: string;
+}
+
+export interface RoomSummary {
+  id: string;
+  name: string;
+  invite_code: string;
+  book_id?: string | null;
+  role: string;
+  status: string;
+  pending_count: number;
+  member_count: number;
+}
+
+export interface RoomMember {
+  user_id: string;
+  username: string;
+  role: string;
+  status: string;
+  requested_at: string;
+}
+
+export interface InvitePreview {
+  name: string;
+  invite_code: string;
+  book_id?: string | null;
+  owner_username: string;
+  member_count: number;
+}
+
+export interface RoomLeaderboardEntry {
+  rank: number;
+  username: string;
+  score: number;
+  recall_accuracy: number;
+  books_read?: number;
+  streak_days: number;
+  verified_sessions: number;
+}
+
+export interface RoomLeaderboardResponse {
+  room_id: string;
+  room_name: string;
+  book_id?: string | null;
+  entries: RoomLeaderboardEntry[];
+  podium: RoomLeaderboardEntry[];
+  total_members: number;
+}
+
+export function normalizeLocaleLanguage(raw?: string | null): SupportedLanguage {
+  const cleaned = (raw || "").trim().toLowerCase();
+  if (cleaned === "hi" || cleaned === "hi-in") return "hi-IN";
+  if (cleaned === "ta" || cleaned === "ta-in") return "ta-IN";
+  return "en-IN";
+}
+
+export function localeToDbLanguage(locale: SupportedLanguage): "en" | "hi" | "ta" {
+  if (locale === "hi-IN") return "hi";
+  if (locale === "ta-IN") return "ta";
+  return "en";
+}
+
 // On Vercel Services, /api/* is rewritten to the backend service on the same origin.
 // Use NEXT_PUBLIC_API_BASE_URL only when running standalone local servers on different ports.
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ||
   (typeof window === "undefined" ? process.env.BACKEND_URL || "" : "");
 
+async function parseErrorDetail(res: Response, fallback: string): Promise<string> {
+  const errText = await res.text().catch(() => "");
+  if (errText) {
+    try {
+      const parsed = JSON.parse(errText);
+      if (typeof parsed?.detail === "string" && parsed.detail.trim()) {
+        return parsed.detail;
+      }
+      if (Array.isArray(parsed?.detail) && parsed.detail.length > 0) {
+        const first = parsed.detail[0];
+        if (typeof first?.msg === "string" && first.msg.trim()) {
+          return first.msg;
+        }
+      }
+    } catch {
+      // Non-JSON response body
+    }
+    if (errText.length < 240) return errText;
+  }
+  return `${fallback} (HTTP ${res.status})`;
+}
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       ...(init?.headers || {}),
     },
   });
   if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(errText || `Request failed: ${res.status}`);
+    throw new Error(await parseErrorDetail(res, "Request failed"));
   }
   return res.json() as Promise<T>;
 }
 
 export const api = {
+  getMe: () => apiFetch<AuthUserResponse>("/api/auth/me"),
+  login: (payload: { username: string; password: string }) =>
+    apiFetch<AuthUserResponse>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  register: (payload: { username: string; password: string; preferred_lang: string }) =>
+    apiFetch<AuthUserResponse>("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  resetPassword: (payload: {
+    username: string;
+    recovery_code: string;
+    new_password: string;
+  }) =>
+    apiFetch<AuthUserResponse>("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  logout: () =>
+    apiFetch<{ status: string }>("/api/auth/logout", {
+      method: "POST",
+    }),
+  updatePreferences: (payload: {
+    preferred_lang?: string;
+    theme_pref?: "light" | "dark";
+  }) =>
+    apiFetch<AuthUserResponse>("/api/auth/preferences", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
   createSession: (username: string, preferred_language: SupportedLanguage) =>
     apiFetch<UserProfile>("/api/session", {
       method: "POST",
@@ -126,7 +272,8 @@ export const api = {
     }),
   listBooks: () => apiFetch<BookRecord[]>("/api/books?include_text=false"),
   getBookSection: (bookId: string, sectionId: string) =>
-    apiFetch<BookSection>(`/api/books/${bookId}/sections/${sectionId}`),
+    apiFetch<BookSection>(`/api/books/${encodeURIComponent(bookId)}/sections/${encodeURIComponent(sectionId)}`),
+  getProgress: () => apiFetch<ProgressResponse>("/api/progress"),
   ingestBookText: (payload: {
     title: string;
     author?: string;
@@ -141,20 +288,21 @@ export const api = {
   ingestBookPdf: async (formData: FormData): Promise<BookRecord> => {
     const res = await fetch(`${API_BASE}/api/books/ingest/pdf`, {
       method: "POST",
+      credentials: "include",
       body: formData,
     });
     if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(errText || `Upload failed: ${res.status}`);
+      throw new Error(await parseErrorDetail(res, "Upload failed"));
     }
     return res.json() as Promise<BookRecord>;
   },
   generateRecall: (payload: {
-    username: string;
+    username?: string;
     book_id: string;
     section_id?: string;
     target_language: SupportedLanguage;
     num_questions?: number;
+    difficulty?: RecallDifficulty;
   }) =>
     apiFetch<RecallSession>("/api/recall/generate", {
       method: "POST",
@@ -162,13 +310,30 @@ export const api = {
     }),
   submitRecall: (payload: {
     session_id: string;
-    username: string;
+    username?: string;
     answers: { question_id: string; answer: string }[];
   }) =>
     apiFetch<RecallSubmitResponse>("/api/recall/submit", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  transcribeRecall: async (
+    blob: Blob,
+    languageCode: string = "unknown"
+  ): Promise<VoiceTranscribeResult> => {
+    const fd = new FormData();
+    fd.append("file", blob, "recall.webm");
+    fd.append("language_code", languageCode);
+    const res = await fetch(`${API_BASE}/api/recall/transcribe`, {
+      method: "POST",
+      credentials: "include",
+      body: fd,
+    });
+    if (!res.ok) {
+      throw new Error(await parseErrorDetail(res, "Transcription failed"));
+    }
+    return res.json() as Promise<VoiceTranscribeResult>;
+  },
   narrate: (payload: {
     book_id: string;
     section_id: string;
@@ -179,7 +344,33 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getBookLeaderboard: (bookId: string) =>
-    apiFetch<LeaderboardResponse>(`/api/leaderboards/book/${bookId}`),
+    apiFetch<LeaderboardResponse>(`/api/leaderboards/book/${encodeURIComponent(bookId)}`),
   getOverallLeaderboard: () =>
     apiFetch<LeaderboardResponse>("/api/leaderboards/overall"),
+
+  listRooms: () => apiFetch<RoomSummary[]>("/api/rooms"),
+  createRoom: (payload: { name: string; book_id?: string | null }) =>
+    apiFetch<RoomSummary>("/api/rooms", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  previewInvite: (inviteCode: string) =>
+    apiFetch<InvitePreview>(`/api/rooms/invite/${encodeURIComponent(inviteCode)}`),
+  requestJoinRoom: (inviteCode: string) =>
+    apiFetch<{ status: string; room_name: string }>(
+      `/api/rooms/invite/${encodeURIComponent(inviteCode)}/request`,
+      { method: "POST" }
+    ),
+  listRoomMembers: (roomId: string) =>
+    apiFetch<RoomMember[]>(`/api/rooms/${encodeURIComponent(roomId)}/members`),
+  respondRoomMember: (roomId: string, userId: string, action: "accept" | "reject") =>
+    apiFetch<{ status: string; user_id: string }>(
+      `/api/rooms/${encodeURIComponent(roomId)}/members/${encodeURIComponent(userId)}/respond`,
+      {
+        method: "POST",
+        body: JSON.stringify({ action }),
+      }
+    ),
+  getRoomLeaderboard: (roomId: string) =>
+    apiFetch<RoomLeaderboardResponse>(`/api/rooms/${encodeURIComponent(roomId)}/leaderboard`),
 };

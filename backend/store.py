@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import logging
 import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from backend.models import BookRecord, BookSection, RecallSession, UserProfile
+from backend.db.database import get_conn
+from backend.models import BookRecord, BookSection, RecallSession, SupportedLanguage, UserProfile
 from backend.services.scoring import ReaderBookStats
+
+logger = logging.getLogger(__name__)
 
 BOOKS_DIR = Path(__file__).resolve().parent / "books"
 
@@ -95,6 +99,18 @@ def _load_book_from_file(
     )
 
 
+_MAX_SESSIONS = 2000
+
+_LANG_DB_TO_LOCALE: Dict[str, SupportedLanguage] = {
+    "en": "en-IN",
+    "en-in": "en-IN",
+    "hi": "hi-IN",
+    "hi-in": "hi-IN",
+    "ta": "ta-IN",
+    "ta-in": "ta-IN",
+}
+
+
 class ArenaStore:
     """Store backed by the real downloaded public-domain books in backend/books/."""
 
@@ -112,13 +128,129 @@ class ArenaStore:
             if record:
                 self.books[book_id] = record
 
-    def get_or_create_user(self, username: str, preferred_language: str = "en-IN") -> UserProfile:
+    def resolve_book_slug(self, db_book_id: str, title: Optional[str] = None) -> str:
+        """Map a DB book ID (which may be a UUID on Postgres) back to its catalog slug when possible."""
+        if db_book_id in self.books:
+            return db_book_id
+        if title:
+            title_lower = title.strip().lower()
+            for slug, book in self.books.items():
+                if book.title.strip().lower() == title_lower:
+                    return slug
+        return db_book_id
+
+    def add_session(self, session: RecallSession) -> None:
+        """Store a recall session while keeping in-memory session count bounded."""
+        if len(self.sessions) >= _MAX_SESSIONS:
+            # Prefer evicting already-submitted sessions first, then oldest entries
+            evicted = False
+            for sid, sess in list(self.sessions.items()):
+                if sess.submitted:
+                    self.sessions.pop(sid, None)
+                    evicted = True
+                    break
+            if not evicted and self.sessions:
+                oldest_sid = next(iter(self.sessions))
+                self.sessions.pop(oldest_sid, None)
+        self.sessions[session.session_id] = session
+
+    def ensure_user_hydrated(self, username: str) -> None:
+        """Hydrate UserProfile and ReaderBookStats from DB on cold start/restart."""
         key = username.strip()
+        if not key or (key in self.users and key in self.reader_book_stats):
+            return
+
+        try:
+            with get_conn() as conn:
+                u_row = conn.execute(
+                    """
+                    SELECT id, username, preferred_lang, streak_days, last_read_date, created_at
+                    FROM users
+                    WHERE lower(username) = lower(?)
+                    """,
+                    (key,),
+                ).fetchone()
+                if not u_row:
+                    return
+
+                user_id = str(u_row["id"])
+                canonical_name = str(u_row["username"])
+                raw_lang = str(u_row["preferred_lang"] or "en").strip().lower()
+                pref_locale: SupportedLanguage = _LANG_DB_TO_LOCALE.get(raw_lang, "en-IN")
+                streak = max(1, int(u_row["streak_days"] or 1))
+                last_read = str(u_row["last_read_date"] or "")
+                created_at = str(u_row["created_at"] or "")
+
+                prog_rows = conn.execute(
+                    """
+                    SELECT p.book_id, p.test_mark, p.tests_taken, p.pages_read,
+                           b.title, b.total_pages
+                    FROM user_book_progress p
+                    LEFT JOIN books b ON b.id = p.book_id
+                    WHERE p.user_id = ?
+                    """,
+                    (user_id,),
+                ).fetchall()
+
+            user_books = self.reader_book_stats.setdefault(canonical_name, {})
+            for r in prog_rows:
+                slug = self.resolve_book_slug(str(r["book_id"]), r["title"])
+                if slug in user_books:
+                    continue
+                book_obj = self.books.get(slug)
+                pages = int(
+                    r["total_pages"]
+                    or r["pages_read"]
+                    or (book_obj.page_count if book_obj else 120)
+                )
+                user_books[slug] = ReaderBookStats(
+                    username=canonical_name,
+                    book_id=slug,
+                    page_count=pages,
+                    recall_accuracy=max(0.0, min(1.0, float(r["test_mark"] or 0.0) / 100.0)),
+                    verified_sessions=int(r["tests_taken"] or 0),
+                    streak_days=streak,
+                    prism_confidence=0.88,
+                )
+
+            all_stats = list(user_books.values())
+            books_read = len(all_stats)
+            verified_sessions = sum(s.verified_sessions for s in all_stats)
+            recall_accuracy = (
+                round((sum(s.recall_accuracy for s in all_stats) / max(1, books_read)) * 100.0, 1)
+                if all_stats
+                else 0.0
+            )
+
+            if canonical_name not in self.users:
+                kwargs: dict[str, object] = {
+                    "username": canonical_name,
+                    "preferred_language": pref_locale,
+                    "books_read": books_read,
+                    "recall_accuracy": recall_accuracy,
+                    "streak_days": streak,
+                    "verified_sessions": verified_sessions,
+                    "last_active_date": last_read or date.today().isoformat(),
+                }
+                if created_at:
+                    kwargs["created_at"] = created_at
+                self.users[canonical_name] = UserProfile(**kwargs)  # type: ignore[arg-type]
+        except Exception as exc:
+            logger.debug("Cold-start hydration skipped for %s: %s", key, exc)
+
+    def get_or_create_user(self, username: str, preferred_language: Optional[str] = "en-IN") -> UserProfile:
+        key = username.strip()
+        self.ensure_user_hydrated(key)
         today = date.today()
         if key not in self.users:
+            lang: SupportedLanguage = (
+                preferred_language  # type: ignore[assignment]
+                if preferred_language in ("en-IN", "hi-IN", "ta-IN")
+                else "en-IN"
+            )
             self.users[key] = UserProfile(
                 username=key,
-                preferred_language=preferred_language,  # type: ignore[arg-type]
+                preferred_language=lang,
                 last_active_date=today.isoformat(),
                 streak_days=1,
             )
@@ -126,7 +258,8 @@ class ArenaStore:
             return self.users[key]
 
         user = self.users[key]
-        user.preferred_language = preferred_language  # type: ignore[arg-type]
+        if preferred_language in ("en-IN", "hi-IN", "ta-IN"):
+            user.preferred_language = preferred_language  # type: ignore[assignment]
         if user.last_active_date:
             try:
                 last_dt = date.fromisoformat(user.last_active_date)
@@ -147,6 +280,7 @@ class ArenaStore:
         verified: bool,
         prism_confidence: float,
     ) -> UserProfile:
+        self.ensure_user_hydrated(username)
         user = self.get_or_create_user(
             username,
             self.users.get(username, UserProfile(username=username)).preferred_language,

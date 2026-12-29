@@ -82,13 +82,16 @@ async def extract_sections_from_pdf(
             pass
 
     # Local pypdf fallback when SARVAM_API_KEY is absent or upstream is unreachable
-    reader = PdfReader(io.BytesIO(pdf_bytes))
-    num_pages = max(1, len(reader.pages))
-    extracted_pages = []
-    for page in reader.pages[:20]:
-        text = page.extract_text() or ""
-        if text.strip():
-            extracted_pages.append(text.strip())
+    try:
+        reader = PdfReader(io.BytesIO(pdf_bytes))
+        num_pages = max(1, len(reader.pages))
+        extracted_pages = []
+        for page in reader.pages[:20]:
+            text = page.extract_text() or ""
+            if text.strip():
+                extracted_pages.append(text.strip())
+    except Exception as exc:
+        raise ValueError("Invalid or corrupted PDF file.") from exc
 
     combined = "\n\n".join(extracted_pages)
     if not combined.strip():

@@ -2,18 +2,9 @@
 
 import React, { useRef, useState } from "react";
 import { Loader2, Mic, Square } from "lucide-react";
+import { api, VoiceTranscribeResult } from "@/lib/api";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "";
-
-export interface VoiceTranscribeResult {
-  original_transcript: string;
-  english_text: string;
-  detected_language: string;
-  stt_model: string;
-  translation_model: string;
-  mode: string;
-  message?: string;
-}
+export type { VoiceTranscribeResult };
 
 export function MicRecallButton({
   languageCode = "unknown",
@@ -52,26 +43,14 @@ export function MicRecallButton({
         }
         setProcessing(true);
         try {
-          const fd = new FormData();
-          fd.append("file", blob, "recall.webm");
-          fd.append("language_code", languageCode);
-          const res = await fetch(`${API_BASE}/api/recall/transcribe`, {
-            method: "POST",
-            credentials: "include",
-            body: fd,
-          });
-          if (!res.ok) {
-            setError(`Transcription failed (HTTP ${res.status}).`);
-            return;
-          }
-          const data = (await res.json()) as VoiceTranscribeResult;
+          const data = await api.transcribeRecall(blob, languageCode);
           if (!data.english_text && !data.original_transcript) {
             setError(data.message || "Could not detect speech.");
             return;
           }
           onResult(data);
-        } catch {
-          setError("Network error while transcribing audio.");
+        } catch (err) {
+          setError(err instanceof Error ? err.message : "Network error while transcribing audio.");
         } finally {
           setProcessing(false);
         }

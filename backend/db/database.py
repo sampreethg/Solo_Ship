@@ -7,6 +7,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
+import backend.config  # noqa: F401 - ensure backend/.env is loaded before reading env vars
+
 _DEFAULT_DB_PATH = (
     "/tmp/solo_ship.db"
     if os.getenv("VERCEL")

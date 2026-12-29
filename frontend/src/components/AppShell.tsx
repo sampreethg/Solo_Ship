@@ -1,42 +1,43 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Flame, Menu, Moon, Sun, BookOpen, Target } from "lucide-react";
+import { Flame, Menu, Moon, Sun, BookOpen, Target, Settings } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 import { useApp } from "./AppProvider";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { profile, isAuthenticated, authChecked, updateUsername, darkMode, setDarkMode, offline } = useApp();
-  const [editing, setEditing] = useState(false);
-  const [input, setInput] = useState(profile.username);
+  const { profile, isAuthenticated, authChecked, darkMode, setDarkMode, offline } = useApp();
 
   useEffect(() => {
     if (authChecked && !isAuthenticated) {
-      router.replace("/login");
+      const search = typeof window !== "undefined" ? window.location.search : "";
+      const target = `${pathname || "/"}${search}`;
+      const nextParam = target && target !== "/" ? `?next=${encodeURIComponent(target)}` : "";
+      router.replace(`/login${nextParam}`);
     }
-  }, [authChecked, isAuthenticated, router]);
+  }, [authChecked, isAuthenticated, pathname, router]);
 
   if (!authChecked || !isAuthenticated) {
     return (
-      <div className={`flex min-h-screen items-center justify-center ${darkMode ? "bg-zinc-950 text-zinc-400" : "bg-white text-slate-500"}`}>
+      <div
+        className={`flex min-h-screen items-center justify-center ${
+          darkMode ? "bg-[#09090B] text-zinc-400" : "bg-[#FAFAFB] text-zinc-500"
+        }`}
+      >
         <p className="text-xs font-medium">Redirecting to login…</p>
       </div>
     );
   }
 
   const shellBg = darkMode
-    ? "bg-zinc-950 text-zinc-100"
-    : "bg-white text-slate-900";
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await updateUsername(input);
-    setEditing(false);
-  };
+    ? "bg-[#09090B] text-zinc-100"
+    : "bg-[#FAFAFB] text-zinc-900";
 
   return (
     <div className={`min-h-screen transition-colors ${shellBg}`}>
@@ -45,60 +46,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-screen flex-col lg:pl-[220px]">
         {/* Top Bar */}
         <header
-          className={`sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3 backdrop-blur ${
+          className={`sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3 backdrop-blur-md sm:px-8 ${
             darkMode
-              ? "border-zinc-800 bg-zinc-950/90"
-              : "border-slate-200 bg-white/90"
+              ? "border-zinc-800/80 bg-[#09090B]/85"
+              : "border-zinc-200/80 bg-[#FAFAFB]/85"
           }`}
         >
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="rounded-lg p-1.5 hover:bg-slate-200/60 dark:hover:bg-slate-800 lg:hidden"
+              className={`rounded-lg p-1.5 transition lg:hidden ${
+                darkMode ? "hover:bg-zinc-800" : "hover:bg-zinc-200/60"
+              }`}
               aria-label="Open menu"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-bold text-white shadow-sm dark:bg-indigo-600">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white ring-1 ring-inset ring-white/10 dark:bg-indigo-600">
               {profile.username.slice(0, 2).toUpperCase()}
             </div>
 
             <div>
-              {editing ? (
-                <form onSubmit={handleSave} className="flex items-center gap-1.5">
-                  <input
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    className={`rounded-lg border px-2 py-0.5 text-xs outline-none ${
-                      darkMode
-                        ? "border-slate-700 bg-slate-900 text-white"
-                        : "border-slate-300 bg-white"
-                    }`}
-                    autoFocus
-                  />
-                  <button
-                    type="submit"
-                    className="rounded-lg bg-[#352972] px-2.5 py-0.5 text-[11px] font-semibold text-white"
-                  >
-                    Save
-                  </button>
-                </form>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setInput(profile.username);
-                    setEditing(true);
-                  }}
-                  className="text-left text-sm font-bold tracking-tight hover:opacity-80"
-                  title="Edit anonymous username"
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold tracking-tight">
+                  Hey, @{profile.username}!
+                </span>
+                <Link
+                  href="/settings"
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition ${
+                    darkMode
+                      ? "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700 hover:text-white"
+                      : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-900"
+                  }`}
+                  title="Account & reading preferences"
                 >
-                  Hey, {profile.username}!
-                </button>
-              )}
-              <p className={`text-[11px] ${darkMode ? "text-slate-400" : "text-slate-500"}`}>
+                  <Settings className="h-2.5 w-2.5" />
+                  <span>Preferences</span>
+                </Link>
+              </div>
+              <p className={`text-[11px] ${darkMode ? "text-zinc-400" : "text-zinc-500"}`}>
                 Ready to continue your reading streak?
               </p>
             </div>
@@ -114,14 +102,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Pill icon={<Flame className="h-3.5 w-3.5 text-orange-500" />} value={`${profile.streak_days}d`} darkMode={darkMode} />
             <Pill icon={<BookOpen className="h-3.5 w-3.5 text-indigo-500" />} value={String(profile.books_read)} darkMode={darkMode} />
             <Pill icon={<Target className="h-3.5 w-3.5 text-emerald-500" />} value={`${profile.recall_accuracy}%`} darkMode={darkMode} />
-            {/* White / Black (Light / Dark) Segmented Toggle */}
+            {/* Light / Dark Segmented Toggle */}
             <div
               role="group"
               aria-label="Theme toggle"
-              className={`ml-1 inline-flex items-center rounded-full border p-0.5 text-[11px] font-semibold transition-colors ${
+              className={`ml-1 inline-flex items-center rounded-full border p-0.5 text-[11px] font-medium transition-colors ${
                 darkMode
-                  ? "border-zinc-700 bg-zinc-900 text-zinc-400"
-                  : "border-slate-200 bg-slate-100 text-slate-500"
+                  ? "border-zinc-800 bg-zinc-900 text-zinc-400"
+                  : "border-zinc-200 bg-zinc-100 text-zinc-500"
               }`}
             >
               <button
@@ -131,7 +119,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 title="Switch to White (Light) mode"
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition-all ${
                   !darkMode
-                    ? "bg-white text-slate-900 shadow-sm"
+                    ? "bg-white text-zinc-900 shadow-sm"
                     : "hover:text-zinc-200"
                 }`}
               >
@@ -146,7 +134,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition-all ${
                   darkMode
                     ? "bg-zinc-950 text-white shadow-sm"
-                    : "hover:text-slate-900"
+                    : "hover:text-zinc-900"
                 }`}
               >
                 <Moon className="h-3.5 w-3.5" />
@@ -160,7 +148,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.22 }}
-          className="mx-auto w-full max-w-[1360px] flex-1 p-4 sm:p-5"
+          className="mx-auto w-full max-w-[1360px] flex-1 px-5 py-6 sm:px-8 sm:py-8"
         >
           {children}
         </motion.main>
@@ -180,10 +168,10 @@ function Pill({
 }) {
   return (
     <div
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold tabular-nums ${
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold tabular-nums ${
         darkMode
-          ? "border-slate-700 bg-slate-900 text-slate-100"
-          : "border-slate-200 bg-white text-slate-800 shadow-sm"
+          ? "border-zinc-800 bg-zinc-900 text-zinc-100"
+          : "border-zinc-200 bg-white text-zinc-800"
       }`}
     >
       {icon}

@@ -14,12 +14,12 @@ export function ProgressBar({
   const pct = Math.max(0, Math.min(100, value));
   return (
     <div
-      className={`h-2 w-full overflow-hidden rounded-full ${
-        darkMode ? "bg-slate-800" : "bg-[#EEF0F8]"
+      className={`h-1.5 w-full overflow-hidden rounded-full ${
+        darkMode ? "bg-zinc-800" : "bg-zinc-200/80"
       } ${className}`}
     >
       <div
-        className="h-full rounded-full bg-gradient-to-r from-[#352972] to-[#5B9BF0] transition-all duration-300"
+        className="h-full rounded-full bg-indigo-500 transition-all duration-300"
         style={{ width: `${pct}%` }}
       />
     </div>

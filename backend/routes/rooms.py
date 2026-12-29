@@ -7,11 +7,12 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Cookie, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.db.database import get_conn
-from backend.routes.auth import _verify_token
+from backend.db.database import USE_POSTGRES, get_conn
+from backend.routes.arena import _db_book_id, _load_leaderboard_stats_from_db
+from backend.routes.auth import AuthUser, get_current_user
 from backend.services.scoring import overall_leaderboard, per_book_score
 from backend.store import store
 
@@ -46,57 +47,65 @@ class RoomMemberItem(BaseModel):
     requested_at: str
 
 
-def _require_user(
-    solo_ship_session: Optional[str],
-    authorization: Optional[str],
-) -> dict:
-    token = solo_ship_session
-    if not token and authorization and authorization.lower().startswith("bearer "):
-        token = authorization.split(" ", 1)[1].strip()
-    if not token:
-        raise HTTPException(status_code=401, detail="Not authenticated.")
-    payload = _verify_token(token)
-    if not payload:
-        raise HTTPException(status_code=401, detail="Invalid or expired session.")
-    return payload
-
-
 @router.post("", response_model=RoomSummary)
 async def create_room(
     payload: CreateRoomRequest,
-    solo_ship_session: Optional[str] = Cookie(default=None),
-    authorization: Optional[str] = Header(default=None),
+    current_user: AuthUser = Depends(get_current_user),
 ) -> RoomSummary:
-    user = _require_user(solo_ship_session, authorization)
     room_id = str(uuid.uuid4())
     invite_code = secrets.token_urlsafe(6).replace("-", "").replace("_", "")[:10]
     now = datetime.now(timezone.utc).isoformat()
 
+    requested_book_slug: Optional[str] = None
+    db_book_id: Optional[str] = None
+    if payload.book_id:
+        book = store.books.get(payload.book_id.strip())
+        if not book or (book.owner_username is not None and book.owner_username != current_user.username):
+            raise HTTPException(status_code=404, detail="Book not found.")
+        requested_book_slug = book.book_id
+
     with get_conn() as conn:
-        valid_book_id = None
-        if payload.book_id:
-            try:
-                # Only link book_id if it already exists in DB (or matches books.id type)
-                exists = conn.execute("SELECT id FROM books WHERE id = ?", (payload.book_id,)).fetchone()
-                if exists:
-                    valid_book_id = str(exists["id"])
-            except Exception:
-                # e.g. slug book_id passed to a UUID books.id column on Postgres
-                valid_book_id = None
+        if requested_book_slug:
+            book = store.books[requested_book_slug]
+            db_bid = _db_book_id(book)
+            exists = conn.execute("SELECT id FROM books WHERE id = ?", (db_bid,)).fetchone()
+            if not exists and USE_POSTGRES:
+                exists = conn.execute(
+                    "SELECT id FROM books WHERE lower(title) = lower(?)",
+                    (book.title,),
+                ).fetchone()
+            if exists:
+                db_book_id = str(exists["id"])
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO books (id, title, author, license_tag, total_pages, total_chapters, scale_factor)
+                    VALUES (?, ?, ?, ?, ?, ?, 1.0)
+                    """,
+                    (
+                        db_bid,
+                        book.title,
+                        book.author,
+                        "public_domain" if book.is_public_domain else "user_upload",
+                        book.page_count,
+                        max(1, len(book.sections)),
+                    ),
+                )
+                db_book_id = db_bid
 
         conn.execute(
             """
             INSERT INTO reading_rooms (id, name, owner_user_id, invite_code, book_id, is_active)
             VALUES (?, ?, ?, ?, ?, TRUE)
             """,
-            (room_id, payload.name.strip(), user["sub"], invite_code, valid_book_id),
+            (room_id, payload.name.strip(), current_user.id, invite_code, db_book_id),
         )
         conn.execute(
             """
             INSERT INTO room_members (id, room_id, user_id, role, status, approved_at)
             VALUES (?, ?, ?, 'owner', 'accepted', ?)
             """,
-            (str(uuid.uuid4()), room_id, user["sub"], now),
+            (str(uuid.uuid4()), room_id, current_user.id, now),
         )
         conn.commit()
 
@@ -104,7 +113,7 @@ async def create_room(
         id=room_id,
         name=payload.name.strip(),
         invite_code=invite_code,
-        book_id=valid_book_id,
+        book_id=requested_book_slug,
         role="owner",
         status="accepted",
         pending_count=0,
@@ -114,22 +123,21 @@ async def create_room(
 
 @router.get("", response_model=List[RoomSummary])
 async def list_my_rooms(
-    solo_ship_session: Optional[str] = Cookie(default=None),
-    authorization: Optional[str] = Header(default=None),
+    current_user: AuthUser = Depends(get_current_user),
 ) -> List[RoomSummary]:
-    user = _require_user(solo_ship_session, authorization)
     with get_conn() as conn:
         rows = conn.execute(
             """
-            SELECT r.id, r.name, r.invite_code, r.book_id, m.role, m.status,
+            SELECT r.id, r.name, r.invite_code, r.book_id, b.title AS book_title, m.role, m.status,
                    (SELECT COUNT(*) FROM room_members p WHERE p.room_id = r.id AND p.status = 'pending') AS pending_count,
                    (SELECT COUNT(*) FROM room_members a WHERE a.room_id = r.id AND a.status = 'accepted') AS member_count
             FROM reading_rooms r
             JOIN room_members m ON m.room_id = r.id
-            WHERE m.user_id = ? AND r.is_active = TRUE
+            LEFT JOIN books b ON b.id = r.book_id
+            WHERE m.user_id = ? AND m.status != 'rejected' AND r.is_active = TRUE
             ORDER BY r.created_at DESC
             """,
-            (user["sub"],),
+            (current_user.id,),
         ).fetchall()
 
     return [
@@ -137,7 +145,11 @@ async def list_my_rooms(
             id=str(r["id"]),
             name=str(r["name"]),
             invite_code=str(r["invite_code"]),
-            book_id=str(r["book_id"]) if r["book_id"] is not None else None,
+            book_id=(
+                store.resolve_book_slug(str(r["book_id"]), r["book_title"])
+                if r["book_id"] is not None
+                else None
+            ),
             role=str(r["role"]),
             status=str(r["status"]),
             pending_count=int(r["pending_count"] or 0),
@@ -152,26 +164,35 @@ async def preview_invite(invite_code: str) -> dict[str, object]:
     with get_conn() as conn:
         row = conn.execute(
             """
-            SELECT r.id, r.name, r.invite_code, r.book_id, u.username AS owner_username,
+            SELECT r.name, r.invite_code, r.book_id, b.title AS book_title, u.username AS owner_username,
                    (SELECT COUNT(*) FROM room_members a WHERE a.room_id = r.id AND a.status = 'accepted') AS member_count
             FROM reading_rooms r
             JOIN users u ON u.id = r.owner_user_id
+            LEFT JOIN books b ON b.id = r.book_id
             WHERE r.invite_code = ? AND r.is_active = TRUE
             """,
             (invite_code.strip(),),
         ).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Room invite not found.")
-    return dict(row)
+    return {
+        "name": str(row["name"]),
+        "invite_code": str(row["invite_code"]),
+        "book_id": (
+            store.resolve_book_slug(str(row["book_id"]), row["book_title"])
+            if row["book_id"] is not None
+            else None
+        ),
+        "owner_username": str(row["owner_username"]),
+        "member_count": int(row["member_count"] or 0),
+    }
 
 
 @router.post("/invite/{invite_code}/request")
 async def request_to_join(
     invite_code: str,
-    solo_ship_session: Optional[str] = Cookie(default=None),
-    authorization: Optional[str] = Header(default=None),
+    current_user: AuthUser = Depends(get_current_user),
 ) -> dict[str, str]:
-    user = _require_user(solo_ship_session, authorization)
     with get_conn() as conn:
         room = conn.execute(
             "SELECT id, name FROM reading_rooms WHERE invite_code = ? AND is_active = TRUE",
@@ -182,7 +203,7 @@ async def request_to_join(
 
         existing = conn.execute(
             "SELECT status FROM room_members WHERE room_id = ? AND user_id = ?",
-            (room["id"], user["sub"]),
+            (room["id"], current_user.id),
         ).fetchone()
         if existing:
             return {"status": existing["status"], "room_name": room["name"]}
@@ -192,7 +213,7 @@ async def request_to_join(
             INSERT INTO room_members (id, room_id, user_id, role, status)
             VALUES (?, ?, ?, 'member', 'pending')
             """,
-            (str(uuid.uuid4()), room["id"], user["sub"]),
+            (str(uuid.uuid4()), room["id"], current_user.id),
         )
         conn.commit()
     return {"status": "pending", "room_name": room["name"]}
@@ -201,14 +222,12 @@ async def request_to_join(
 @router.get("/{room_id}/members", response_model=List[RoomMemberItem])
 async def list_room_members(
     room_id: str,
-    solo_ship_session: Optional[str] = Cookie(default=None),
-    authorization: Optional[str] = Header(default=None),
+    current_user: AuthUser = Depends(get_current_user),
 ) -> List[RoomMemberItem]:
-    user = _require_user(solo_ship_session, authorization)
     with get_conn() as conn:
         membership = conn.execute(
             "SELECT role, status FROM room_members WHERE room_id = ? AND user_id = ?",
-            (room_id, user["sub"]),
+            (room_id, current_user.id),
         ).fetchone()
         if not membership or membership["status"] != "accepted":
             raise HTTPException(status_code=403, detail="You do not have access to this room.")
@@ -253,21 +272,19 @@ async def respond_to_request(
     room_id: str,
     target_user_id: str,
     payload: RespondMemberRequest,
-    solo_ship_session: Optional[str] = Cookie(default=None),
-    authorization: Optional[str] = Header(default=None),
+    current_user: AuthUser = Depends(get_current_user),
 ) -> dict[str, str]:
-    user = _require_user(solo_ship_session, authorization)
     with get_conn() as conn:
         room = conn.execute(
             "SELECT owner_user_id FROM reading_rooms WHERE id = ? AND is_active = TRUE",
             (room_id,),
         ).fetchone()
-        if not room or room["owner_user_id"] != user["sub"]:
+        if not room or str(room["owner_user_id"]) != current_user.id:
             raise HTTPException(status_code=403, detail="Only the room owner can approve requests.")
 
         new_status = "accepted" if payload.action == "accept" else "rejected"
         approved_at = datetime.now(timezone.utc).isoformat() if new_status == "accepted" else None
-        conn.execute(
+        cur = conn.execute(
             """
             UPDATE room_members
             SET status = ?, approved_at = ?
@@ -275,6 +292,8 @@ async def respond_to_request(
             """,
             (new_status, approved_at, room_id, target_user_id),
         )
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Member request not found in this room.")
         conn.commit()
 
     return {"status": new_status, "user_id": target_user_id}
@@ -283,14 +302,17 @@ async def respond_to_request(
 @router.get("/{room_id}/leaderboard")
 async def get_room_leaderboard(
     room_id: str,
-    solo_ship_session: Optional[str] = Cookie(default=None),
-    authorization: Optional[str] = Header(default=None),
+    current_user: AuthUser = Depends(get_current_user),
 ) -> dict[str, object]:
     """Return a ranked leaderboard scoped strictly to accepted members of a private room."""
-    user = _require_user(solo_ship_session, authorization)
     with get_conn() as conn:
         room = conn.execute(
-            "SELECT id, name, book_id FROM reading_rooms WHERE id = ? AND is_active = TRUE",
+            """
+            SELECT r.id, r.name, r.book_id, b.title AS book_title
+            FROM reading_rooms r
+            LEFT JOIN books b ON b.id = r.book_id
+            WHERE r.id = ? AND r.is_active = TRUE
+            """,
             (room_id,),
         ).fetchone()
         if not room:
@@ -298,7 +320,7 @@ async def get_room_leaderboard(
 
         membership = conn.execute(
             "SELECT status FROM room_members WHERE room_id = ? AND user_id = ?",
-            (room_id, user["sub"]),
+            (room_id, current_user.id),
         ).fetchone()
         if not membership or membership["status"] != "accepted":
             raise HTTPException(status_code=403, detail="Only accepted members can view the room leaderboard.")
@@ -313,20 +335,25 @@ async def get_room_leaderboard(
             (room_id,),
         ).fetchall()
 
-    usernames = [r["username"] for r in accepted_rows]
-    book_id = room["book_id"]
+    usernames = [str(r["username"]) for r in accepted_rows]
+    book_id = (
+        store.resolve_book_slug(str(room["book_id"]), room["book_title"])
+        if room["book_id"] is not None
+        else None
+    )
+    all_stats = _load_leaderboard_stats_from_db()
 
     if book_id:
         rows = []
         for uname in usernames:
-            b_stats = store.reader_book_stats.get(uname, {}).get(book_id)
+            b_stats = all_stats.get(uname, {}).get(book_id)
             if b_stats:
                 rows.append(
                     {
                         "username": uname,
                         "score": per_book_score(b_stats),
                         "recall_accuracy": round(b_stats.recall_accuracy * 100.0, 1),
-                        "books_read": 1,
+                        "books_read": len(all_stats.get(uname, {})),
                         "streak_days": b_stats.streak_days,
                         "verified_sessions": b_stats.verified_sessions,
                     }
@@ -346,7 +373,7 @@ async def get_room_leaderboard(
         for idx, row in enumerate(rows, start=1):
             row["rank"] = idx
     else:
-        stats_map = {uname: list(store.reader_book_stats.get(uname, {}).values()) for uname in usernames}
+        stats_map = {uname: list(all_stats.get(uname, {}).values()) for uname in usernames}
         ranked = overall_leaderboard({k: v for k, v in stats_map.items() if v})
         ranked_names = {r["username"] for r in ranked}
         for uname in usernames:

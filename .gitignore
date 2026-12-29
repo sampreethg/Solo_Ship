@@ -11,3 +11,5 @@ backend/db/*.db
 
 frontend/.env.local
 frontend/tsconfig.tsbuildinfo
+
+frontend/test-results/

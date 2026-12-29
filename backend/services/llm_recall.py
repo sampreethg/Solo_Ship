@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import uuid
@@ -32,19 +33,37 @@ def _fallback_questions(
     book: BookRecord,
     section: BookSection,
     num_questions: int,
+    difficulty: str = "medium",
 ) -> List[RecallQuestion]:
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", section.text) if len(s.strip()) > 25]
     if not sentences:
         sentences = [section.text]
 
-    prompts = [
-        f"In '{section.title}' from {book.title}, what core principle does the author emphasize?",
-        f"Summarize the key analogy or reasoning used in '{section.title}' in your own words.",
-        f"How would you apply the central lesson from '{section.title}' to daily reading or practice?",
-        f"Which idea in '{section.title}' contrasts common behavior with the author's recommended approach?",
-        f"Give one concrete takeaway directly supported by '{section.title}'.",
-    ]
-    difficulties = ["easy", "medium", "hard", "medium", "hard"]
+    diff = difficulty if difficulty in ("easy", "medium", "hard") else "medium"
+    prompts_by_diff = {
+        "easy": [
+            f"In '{section.title}' from {book.title}, what main idea does the author state directly?",
+            f"Identify one key term or example mentioned in '{section.title}' and explain what it means.",
+            f"What simple takeaway can a reader remember right after reading '{section.title}'?",
+            f"Which behavior or habit does the author encourage in '{section.title}'?",
+            f"Summarize the opening thought of '{section.title}' in one clear sentence.",
+        ],
+        "medium": [
+            f"In '{section.title}' from {book.title}, what core principle does the author emphasize?",
+            f"Summarize the key analogy or reasoning used in '{section.title}' in your own words.",
+            f"How would you apply the central lesson from '{section.title}' to daily reading or practice?",
+            f"Which idea in '{section.title}' contrasts common behavior with the author's recommended approach?",
+            f"Give one concrete takeaway directly supported by '{section.title}'.",
+        ],
+        "hard": [
+            f"Critically analyze the underlying argument in '{section.title}' from {book.title}: what assumption supports it?",
+            f"Contrast the author's position in '{section.title}' with an opposing real-world habit, citing evidence from the passage.",
+            f"Synthesize how the reasoning in '{section.title}' connects cause and consequence in the author's broader philosophy.",
+            f"What subtle tension or boundary condition is implied in '{section.title}', and how does the author resolve it?",
+            f"Defend or evaluate the central claim of '{section.title}' using specific concepts from the excerpt.",
+        ],
+    }
+    prompts = prompts_by_diff[diff]
 
     questions: List[RecallQuestion] = []
     for i in range(num_questions):
@@ -54,7 +73,7 @@ def _fallback_questions(
                 question_id=f"q-{uuid.uuid4().hex[:8]}",
                 section_id=section.section_id,
                 prompt=prompts[i % len(prompts)],
-                difficulty=difficulties[i % len(difficulties)],  # type: ignore[arg-type]
+                difficulty=diff,  # type: ignore[arg-type]
                 expected_keywords=_extract_keywords(ref, limit=5),
                 reference_excerpt=ref,
             )
@@ -62,13 +81,36 @@ def _fallback_questions(
     return questions
 
 
+def _generate_with_sarvam_105b(system_prompt: str, user_prompt: str) -> str:
+    from sarvamai import SarvamAI
+
+    client = SarvamAI(api_subscription_key=settings.sarvam_api_key)
+    resp = client.chat.completions(
+        model=settings.sarvam_llm_model,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        temperature=0.3,
+    )
+    return (resp.choices[0].message.content or "").strip()
+
+
 async def generate_recall_questions(
     book: BookRecord,
     section: BookSection,
     target_language: str = "en-IN",
     num_questions: int = 3,
+    difficulty: str = "medium",
 ) -> List[RecallQuestion]:
     """Generate grounded active-recall questions using Sarvam 105B (with dev fallback)."""
+    diff = difficulty if difficulty in ("easy", "medium", "hard") else "medium"
+    difficulty_guidance = {
+        "easy": "Focus on direct comprehension and core definitions explicitly stated in the passage.",
+        "medium": "Focus on conceptual explanation, analogies, and practical application grounded in the passage.",
+        "hard": "Focus on deep synthesis, critical reasoning, subtle contrasts, and implications grounded in the passage.",
+    }[diff]
+
     if settings.has_sarvam_key:
         system_prompt = (
             "You are a grounded reading coach. Generate active-recall questions strictly from "
@@ -77,21 +119,11 @@ async def generate_recall_questions(
         )
         user_prompt = (
             f"Book: {book.title}\nSection: {section.title}\nLanguage: {target_language}\n"
+            f"Target Difficulty: {diff} ({difficulty_guidance})\n"
             f"Count: {num_questions}\n\nText:\n{section.text}"
         )
         try:
-            from sarvamai import SarvamAI
-
-            client = SarvamAI(api_subscription_key=settings.sarvam_api_key)
-            resp = client.chat.completions(
-                model=settings.sarvam_llm_model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                temperature=0.3,
-            )
-            content = (resp.choices[0].message.content or "").strip()
+            content = await asyncio.to_thread(_generate_with_sarvam_105b, system_prompt, user_prompt)
             # Strip optional markdown code fences
             if content.startswith("```"):
                 content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content).strip()
@@ -102,9 +134,9 @@ async def generate_recall_questions(
                         question_id=f"q-{uuid.uuid4().hex[:8]}",
                         section_id=section.section_id,
                         prompt=str(item.get("prompt", "")).strip(),
-                        difficulty=item.get("difficulty", "medium")
+                        difficulty=item.get("difficulty", diff)
                         if item.get("difficulty") in ("easy", "medium", "hard")
-                        else "medium",
+                        else diff,
                         expected_keywords=[str(k) for k in item.get("expected_keywords", [])][:6],
                         reference_excerpt=str(item.get("reference_excerpt", section.text[:180])),
                     )
@@ -114,7 +146,7 @@ async def generate_recall_questions(
         except Exception:
             pass
 
-    return _fallback_questions(book, section, num_questions)
+    return _fallback_questions(book, section, num_questions, difficulty=diff)
 
 
 def _grade_with_sarvam_105b(
@@ -190,7 +222,8 @@ async def grade_recall_answers(
         if section:
             citation += f" (pp. {section.page_start}-{section.page_end})"
 
-        live_grade = _grade_with_sarvam_105b(
+        live_grade = await asyncio.to_thread(
+            _grade_with_sarvam_105b,
             question_prompt=q.prompt,
             reference_excerpt=q.reference_excerpt or (section.text[:450] if section else ""),
             user_answer=user_ans,

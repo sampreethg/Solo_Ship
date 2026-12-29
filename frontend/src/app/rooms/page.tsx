@@ -1,40 +1,19 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Check, Copy, Mail, Plus, Users, X } from "lucide-react";
+import { Check, Copy, LogIn, Mail, Plus, Users, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
 import { useApp } from "@/components/AppProvider";
+import { api, RoomLeaderboardEntry, RoomMember, RoomSummary } from "@/lib/api";
 
-interface RoomSummary {
-  id: string;
-  name: string;
-  invite_code: string;
-  book_id?: string | null;
-  role: string;
-  status: string;
-  pending_count: number;
-  member_count: number;
+function extractInviteCode(rawInput: string): string {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return "";
+  const match = trimmed.match(/\/rooms\/join\/([^/?#]+)/i);
+  if (match && match[1]) return match[1].trim();
+  return trimmed;
 }
-
-interface RoomMember {
-  user_id: string;
-  username: string;
-  role: string;
-  status: string;
-  requested_at: string;
-}
-
-interface RoomLeaderboardEntry {
-  rank: number;
-  username: string;
-  score: number;
-  recall_accuracy: number;
-  streak_days: number;
-  verified_sessions: number;
-}
-
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "";
 
 export default function RoomsPage() {
   const { books, darkMode } = useApp();
@@ -44,43 +23,39 @@ export default function RoomsPage() {
   const [roomLb, setRoomLb] = useState<RoomLeaderboardEntry[]>([]);
   const [roomName, setRoomName] = useState("");
   const [bookId, setBookId] = useState("");
+  const [inviteInput, setInviteInput] = useState("");
+  const [joining, setJoining] = useState(false);
   const [copiedCode, setCopiedCode] = useState("");
   const [msg, setMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
   const cardBg = darkMode
-    ? "bg-zinc-900 border-zinc-800 text-zinc-100"
-    : "bg-white border-slate-200 text-slate-900";
-  const mutedText = darkMode ? "text-zinc-400" : "text-slate-500";
+    ? "bg-[#111115] border-zinc-800/80 text-zinc-100"
+    : "bg-white border-zinc-200/80 text-zinc-900";
+  const mutedText = darkMode ? "text-zinc-400" : "text-zinc-500";
   const inputBg = darkMode
-    ? "border-zinc-700 bg-zinc-950 text-white"
-    : "border-slate-200 bg-slate-50 text-slate-900";
+    ? "border-zinc-800 bg-zinc-950 text-white placeholder-zinc-500"
+    : "border-zinc-200 bg-zinc-50 text-zinc-900 placeholder-zinc-400";
 
   const loadRooms = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/rooms`, { credentials: "include" });
-      if (!res.ok) return;
-      const data = (await res.json()) as RoomSummary[];
+      const data = await api.listRooms();
       setRooms(data);
       if (data.length > 0 && !selectedRoomId) setSelectedRoomId(data[0].id);
     } catch {
-      // Offline
+      // Offline or transient error
     }
   };
 
   const loadMembers = async (roomId: string) => {
     if (!roomId) return;
     try {
-      const [memRes, lbRes] = await Promise.all([
-        fetch(`${API_BASE}/api/rooms/${roomId}/members`, { credentials: "include" }),
-        fetch(`${API_BASE}/api/rooms/${roomId}/leaderboard`, { credentials: "include" }),
+      const [memData, lbData] = await Promise.all([
+        api.listRoomMembers(roomId).catch(() => []),
+        api.getRoomLeaderboard(roomId).catch(() => null),
       ]);
-      setMembers(memRes.ok ? ((await memRes.json()) as RoomMember[]) : []);
-      if (lbRes.ok) {
-        const lbData = await lbRes.json();
-        setRoomLb((lbData.entries || []) as RoomLeaderboardEntry[]);
-      } else {
-        setRoomLb([]);
-      }
+      setMembers(memData);
+      setRoomLb(lbData?.entries || []);
     } catch {
       setMembers([]);
       setRoomLb([]);
@@ -100,37 +75,60 @@ export default function RoomsPage() {
     e.preventDefault();
     if (!roomName.trim()) return;
     setMsg("");
+    setErrorMsg("");
     try {
-      const res = await fetch(`${API_BASE}/api/rooms`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: roomName.trim(), book_id: bookId || null }),
+      const created = await api.createRoom({
+        name: roomName.trim(),
+        book_id: bookId || null,
       });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        setMsg(errData.detail || `Could not create room (HTTP ${res.status}).`);
-        return;
-      }
-      const created = (await res.json()) as RoomSummary;
       setRooms((prev) => [created, ...prev]);
       setSelectedRoomId(created.id);
       setRoomName("");
       setMsg(`Room "${created.name}" created. Share the invite link below!`);
-    } catch {
-      setMsg("Network error creating room.");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not create room.");
+    }
+  };
+
+  const handleJoinByCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = extractInviteCode(inviteInput);
+    if (!code) {
+      setErrorMsg("Enter a valid invite code or /rooms/join/<code> link.");
+      return;
+    }
+    setJoining(true);
+    setMsg("");
+    setErrorMsg("");
+    try {
+      const res = await api.requestJoinRoom(code);
+      setInviteInput("");
+      await loadRooms();
+      if (res.status === "accepted") {
+        setMsg(`You are a member of "${res.room_name}".`);
+      } else if (res.status === "rejected") {
+        setErrorMsg(`Your request for "${res.room_name}" was declined by the owner.`);
+      } else {
+        setMsg(`Join request sent for "${res.room_name}"! Waiting for the owner to accept.`);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not join room with that invite code.");
+    } finally {
+      setJoining(false);
     }
   };
 
   const handleRespond = async (roomId: string, userId: string, action: "accept" | "reject") => {
-    await fetch(`${API_BASE}/api/rooms/${roomId}/members/${userId}/respond`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action }),
-    });
-    await loadMembers(roomId);
-    await loadRooms();
+    setMsg("");
+    setErrorMsg("");
+    try {
+      await api.respondRoomMember(roomId, userId, action);
+      setMsg(action === "accept" ? "Member accepted into room." : "Member request declined.");
+      await loadMembers(roomId);
+      await loadRooms();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not update member request.");
+    }
   };
 
   const copyInvite = (code: string) => {
@@ -144,58 +142,94 @@ export default function RoomsPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-4xl space-y-6">
+      <div className="mx-auto max-w-5xl space-y-6">
         <PageHeader
           title="Reading Rooms"
-          subtitle="Create a private room, share an invite link, and approve friends to compete together."
+          subtitle="Create a private room, share an invite link, or join a friend's room by code."
           darkMode={darkMode}
         />
 
         {msg && (
-          <div className={`rounded-xl border px-4 py-2.5 text-xs font-medium ${cardBg}`}>
+          <div
+            role="status"
+            className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+          >
             {msg}
           </div>
         )}
 
-        {/* Create Room */}
-        <form onSubmit={handleCreate} className={`rounded-2xl border p-5 shadow-sm ${cardBg}`}>
-          <h2 className="mb-3 text-sm font-bold">Create a Private Room</h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <input
-              type="text"
-              required
-              minLength={2}
-              value={roomName}
-              onChange={(e) => setRoomName(e.target.value)}
-              placeholder="e.g. Weekend Stoics"
-              className={`rounded-xl border px-3 py-2 text-sm outline-none focus:border-indigo-500 ${inputBg}`}
-            />
-            <select
-              value={bookId}
-              onChange={(e) => setBookId(e.target.value)}
-              className={`rounded-xl border px-3 py-2 text-sm outline-none focus:border-indigo-500 ${inputBg}`}
-            >
-              <option value="">All Books (Optional)</option>
-              {books.map((b) => (
-                <option key={b.book_id} value={b.book_id}>
-                  {b.title}
-                </option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Create Room</span>
-            </button>
+        {errorMsg && (
+          <div
+            role="alert"
+            className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300"
+          >
+            {errorMsg}
           </div>
-        </form>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          {/* Create Room */}
+          <form onSubmit={handleCreate} className={`rounded-2xl border p-5 lg:col-span-7 ${cardBg}`}>
+            <h2 className="font-display mb-3.5 text-sm font-semibold tracking-tight">Create a Private Room</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <input
+                type="text"
+                required
+                minLength={2}
+                value={roomName}
+                onChange={(e) => setRoomName(e.target.value)}
+                placeholder="e.g. Weekend Stoics"
+                className={`rounded-xl border px-3 py-2 text-sm outline-none focus:border-indigo-500 ${inputBg}`}
+              />
+              <select
+                value={bookId}
+                onChange={(e) => setBookId(e.target.value)}
+                className={`rounded-xl border px-3 py-2 text-sm outline-none focus:border-indigo-500 ${inputBg}`}
+              >
+                <option value="">All Books (Optional)</option>
+                {books.map((b) => (
+                  <option key={b.book_id} value={b.book_id}>
+                    {b.title}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Create Room</span>
+              </button>
+            </div>
+          </form>
+
+          {/* Join via Invite Code */}
+          <form onSubmit={handleJoinByCode} className={`rounded-2xl border p-5 lg:col-span-5 ${cardBg}`}>
+            <h2 className="font-display mb-3.5 text-sm font-semibold tracking-tight">Join via Invite Code</h2>
+            <div className="flex flex-col gap-2.5 sm:flex-row">
+              <input
+                type="text"
+                value={inviteInput}
+                onChange={(e) => setInviteInput(e.target.value)}
+                placeholder="Paste code or /rooms/join/..."
+                className={`min-w-0 flex-1 rounded-xl border px-3 py-2 text-sm outline-none focus:border-indigo-500 ${inputBg}`}
+              />
+              <button
+                type="submit"
+                disabled={joining}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-indigo-600"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                <span>{joining ? "Requesting..." : "Join"}</span>
+              </button>
+            </div>
+          </form>
+        </div>
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
           {/* Room List */}
           <div className="space-y-2.5 md:col-span-5">
-            <h3 className={`text-xs font-semibold uppercase tracking-wider ${mutedText}`}>
+            <h3 className={`text-xs font-medium ${mutedText}`}>
               Your Rooms ({rooms.length})
             </h3>
             {rooms.map((r) => {
@@ -230,7 +264,7 @@ export default function RoomsPage() {
             })}
             {rooms.length === 0 && (
               <div className={`rounded-2xl border border-dashed p-6 text-center text-xs ${mutedText} ${darkMode ? "border-zinc-700" : "border-slate-300"}`}>
-                No rooms yet. Create one above and invite friends!
+                No rooms yet. Create one above or join using an invite code!
               </div>
             )}
           </div>
@@ -238,10 +272,10 @@ export default function RoomsPage() {
           {/* Selected Room Details & Approvals */}
           <div className="md:col-span-7">
             {selectedRoom ? (
-              <div className={`space-y-4 rounded-2xl border p-5 shadow-sm ${cardBg}`}>
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 pb-3 dark:border-zinc-800">
+              <div className={`space-y-5 rounded-2xl border p-5 ${cardBg}`}>
+                <div className={`flex flex-wrap items-center justify-between gap-3 border-b pb-4 ${darkMode ? "border-zinc-800/80" : "border-zinc-200/80"}`}>
                   <div>
-                    <h3 className="text-base font-bold">{selectedRoom.name}</h3>
+                    <h3 className="font-display text-base font-semibold tracking-tight">{selectedRoom.name}</h3>
                     <p className={`text-xs ${mutedText}`}>
                       Invite code: <code className="font-semibold">{selectedRoom.invite_code}</code>
                     </p>
@@ -266,14 +300,14 @@ export default function RoomsPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <h4 className={`text-xs font-semibold uppercase tracking-wider ${mutedText}`}>
+                  <h4 className={`text-xs font-medium ${mutedText}`}>
                     Members & Requests
                   </h4>
                   {members.map((m) => (
                     <div
                       key={m.user_id}
                       className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs ${
-                        darkMode ? "border-zinc-800 bg-zinc-950/60" : "border-slate-200 bg-slate-50"
+                        darkMode ? "border-zinc-800/80 bg-zinc-950/60" : "border-zinc-200/80 bg-zinc-50"
                       }`}
                     >
                       <div>
@@ -314,27 +348,27 @@ export default function RoomsPage() {
 
                 {/* Room Leaderboard */}
                 {selectedRoom.status === "accepted" && (
-                  <div className="space-y-2 border-t border-slate-200/70 pt-4 dark:border-zinc-800">
-                    <h4 className={`text-xs font-semibold uppercase tracking-wider ${mutedText}`}>
+                  <div className={`space-y-2.5 border-t pt-4 ${darkMode ? "border-zinc-800/80" : "border-zinc-200/80"}`}>
+                    <h4 className={`text-xs font-medium ${mutedText}`}>
                       Room Leaderboard
                     </h4>
-                    <div className="overflow-x-auto rounded-xl border border-slate-200/70 dark:border-zinc-800">
+                    <div className={`overflow-x-auto rounded-xl border ${darkMode ? "border-zinc-800/80" : "border-zinc-200/80"}`}>
                       <table className="w-full text-left text-xs">
-                        <thead className={darkMode ? "bg-zinc-950/70 text-zinc-400" : "bg-slate-50 text-slate-500"}>
+                        <thead className={darkMode ? "bg-zinc-950/70 text-zinc-400" : "bg-zinc-50 text-zinc-500"}>
                           <tr>
-                            <th className="px-3 py-2 font-semibold">#</th>
-                            <th className="px-3 py-2 font-semibold">Reader</th>
-                            <th className="px-3 py-2 text-right font-semibold">Recall</th>
-                            <th className="px-3 py-2 text-right font-semibold">Score</th>
+                            <th className="px-3 py-2 font-medium">#</th>
+                            <th className="px-3 py-2 font-medium">Reader</th>
+                            <th className="px-3 py-2 text-right font-medium">Recall</th>
+                            <th className="px-3 py-2 text-right font-medium">Score</th>
                           </tr>
                         </thead>
-                        <tbody className={darkMode ? "divide-y divide-zinc-800" : "divide-y divide-slate-100"}>
+                        <tbody className={darkMode ? "divide-y divide-zinc-800/80" : "divide-y divide-zinc-100"}>
                           {roomLb.map((e) => (
                             <tr key={e.username}>
-                              <td className="px-3 py-2 tabular-nums text-slate-500">{e.rank}</td>
+                              <td className={`px-3 py-2 tabular-nums ${mutedText}`}>{e.rank}</td>
                               <td className="px-3 py-2 font-medium">@{e.username}</td>
                               <td className="px-3 py-2 text-right tabular-nums">{e.recall_accuracy}%</td>
-                              <td className="px-3 py-2 text-right font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
+                              <td className="px-3 py-2 text-right font-semibold tabular-nums text-indigo-600 dark:text-indigo-400">
                                 {e.score}
                               </td>
                             </tr>

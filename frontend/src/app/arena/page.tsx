@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, XCircle, ArrowRight, RotateCcw } from "lucide-react";
-import { api, RecallSession, RecallSubmitResponse } from "@/lib/api";
+import { CheckCircle2, XCircle, ArrowLeft, ArrowRight, RotateCcw } from "lucide-react";
+import { api, RecallDifficulty, RecallSession, RecallSubmitResponse } from "@/lib/api";
 import { AppShell } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
 import { ProgressBar } from "@/components/ProgressBar";
@@ -14,8 +14,8 @@ import { MicRecallButton } from "@/components/MicRecallButton";
 type Difficulty = "Easy" | "Medium" | "Hard";
 
 export default function ArenaPage() {
-  const { books, profile, language, darkMode, refreshProfile } = useApp();
-  const [bookId, setBookId] = useState(books[0]?.book_id || "");
+  const { books, selectedBookId, language, darkMode, refreshProfile, refreshProgress } = useApp();
+  const [bookId, setBookId] = useState(selectedBookId || books[0]?.book_id || "");
   const [chapterIdx, setChapterIdx] = useState(0);
   const [difficulty, setDifficulty] = useState<Difficulty>("Medium");
 
@@ -23,9 +23,17 @@ export default function ArenaPage() {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [voiceNotes, setVoiceNotes] = useState<Record<string, { orig: string; lang: string; model: string }>>({});
-  const [submittedIds, setSubmittedIds] = useState<Record<string, boolean>>({});
   const [result, setResult] = useState<RecallSubmitResponse | null>(null);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [missingQuestionIds, setMissingQuestionIds] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(false);
+
+  // Sync bookId once books finish loading
+  useEffect(() => {
+    if (!bookId && books.length > 0) {
+      setBookId(selectedBookId || books[0].book_id);
+    }
+  }, [bookId, books, selectedBookId]);
 
   const selectedBook = books.find((b) => b.book_id === bookId) || books[0];
   const chapters = selectedBook?.sections || [];
@@ -37,70 +45,66 @@ export default function ArenaPage() {
   const mutedText = darkMode ? "text-slate-400" : "text-slate-500";
 
   const startSession = async () => {
-    if (!selectedBook || !activeChapter) return;
+    if (!selectedBook || !activeChapter) {
+      setErrorMsg("Select a book and chapter first.");
+      return;
+    }
     setLoading(true);
     setResult(null);
+    setErrorMsg("");
+    setMissingQuestionIds({});
     setCurrentIdx(0);
     setAnswers({});
-    setSubmittedIds({});
+    setVoiceNotes({});
     try {
       const s = await api.generateRecall({
-        username: profile.username,
         book_id: selectedBook.book_id,
         section_id: activeChapter.section_id,
         target_language: language,
         num_questions: 3,
+        difficulty: difficulty.toLowerCase() as RecallDifficulty,
       });
       setSession(s);
-    } catch {
-      // Offline fallback session so Arena stays interactive
-      setSession({
-        session_id: "offline-arena",
-        username: profile.username,
-        book_id: selectedBook.book_id,
-        target_language: language,
-        questions: [
-          {
-            question_id: "q1",
-            section_id: activeChapter.section_id,
-            prompt: `In "${activeChapter.title}", what central idea does the author emphasize?`,
-            difficulty: difficulty.toLowerCase() as "easy" | "medium" | "hard",
-            expected_keywords: [],
-            reference_excerpt: activeChapter.text.slice(0, 140),
-          },
-          {
-            question_id: "q2",
-            section_id: activeChapter.section_id,
-            prompt: "Explain the key analogy or lesson in your own words.",
-            difficulty: "medium",
-            expected_keywords: [],
-            reference_excerpt: activeChapter.text.slice(0, 140),
-          },
-          {
-            question_id: "q3",
-            section_id: activeChapter.section_id,
-            prompt: "How can you apply this section's takeaway to daily life?",
-            difficulty: "hard",
-            expected_keywords: [],
-            reference_excerpt: activeChapter.text.slice(0, 140),
-          },
-        ],
-      });
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not generate recall challenge."
+      );
     } finally {
       setLoading(false);
     }
   };
 
   const currentQuestion = session?.questions[currentIdx];
+  const isFirst = currentIdx <= 0;
   const isLast = session ? currentIdx === session.questions.length - 1 : false;
 
   const handleFinish = async () => {
     if (!session || !selectedBook) return;
+    setErrorMsg("");
+
+    const missingMap: Record<string, boolean> = {};
+    const missingNums: number[] = [];
+    session.questions.forEach((q, idx) => {
+      if (!(answers[q.question_id] || "").trim()) {
+        missingMap[q.question_id] = true;
+        missingNums.push(idx + 1);
+      }
+    });
+
+    if (missingNums.length > 0) {
+      setMissingQuestionIds(missingMap);
+      const firstMissingIdx = session.questions.findIndex((q) => missingMap[q.question_id]);
+      if (firstMissingIdx >= 0) setCurrentIdx(firstMissingIdx);
+      setErrorMsg(
+        `Please answer all questions before grading (missing Question ${missingNums.join(", ")}).`
+      );
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await api.submitRecall({
         session_id: session.session_id,
-        username: profile.username,
         answers: session.questions.map((q) => ({
           question_id: q.question_id,
           answer: (answers[q.question_id] || "").trim(),
@@ -108,31 +112,11 @@ export default function ArenaPage() {
       });
       setResult(res);
       refreshProfile(res.updated_profile);
-    } catch {
-      const grades = session.questions.map((q) => {
-        const len = (answers[q.question_id] || "").trim().split(/\s+/).filter(Boolean).length;
-        const score = len >= 8 ? 0.85 : len >= 3 ? 0.65 : 0.35;
-        return {
-          question_id: q.question_id,
-          section_id: q.section_id,
-          score,
-          feedback: score >= 0.7 ? "Clear grounded recall." : "Add a more specific detail from the passage.",
-          citation: `${selectedBook.title} — ${activeChapter?.title}`,
-          prism_confidence: 0.88,
-        };
-      });
-      const avg = Math.round((grades.reduce((a, g) => a + g.score, 0) / grades.length) * 100);
-      setResult({
-        session_id: session.session_id,
-        username: profile.username,
-        book_id: selectedBook.book_id,
-        session_accuracy: avg,
-        verified: avg >= 60,
-        prism_calibrated_confidence: 0.88,
-        grades,
-        updated_profile: profile,
-        book_score: Math.round(avg * 1.45),
-      });
+      await refreshProgress();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Failed to grade recall answers."
+      );
     } finally {
       setLoading(false);
     }
@@ -146,6 +130,15 @@ export default function ArenaPage() {
           subtitle="Test your retention one question at a time with source-grounded grading."
           darkMode={darkMode}
         />
+
+        {errorMsg && (
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300"
+          >
+            {errorMsg}
+          </div>
+        )}
 
         {/* Challenge Setup */}
         {!session && !result && (
@@ -216,7 +209,7 @@ export default function ArenaPage() {
               <button
                 type="button"
                 onClick={startSession}
-                disabled={loading}
+                disabled={loading || books.length === 0}
                 className="mt-5 w-full rounded-xl bg-[#352972] py-2.5 text-sm font-bold text-white transition hover:bg-[#251C54] disabled:opacity-50"
               >
                 {loading ? "Preparing Challenge..." : "Start Recall"}
@@ -229,13 +222,40 @@ export default function ArenaPage() {
         {session && currentQuestion && !result && (
           <div className={`rounded-2xl border p-6 shadow-[0_2px_12px_rgba(30,22,69,0.05)] ${cardBg}`}>
             <div className="mb-4 space-y-2">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold tabular-nums">
                   Question {currentIdx + 1} of {session.questions.length}
                 </span>
-                <span className="rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#352972] dark:text-indigo-300">
-                  {currentQuestion.difficulty}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  {session.questions.map((q, idx) => {
+                    const answered = Boolean((answers[q.question_id] || "").trim());
+                    const isCurrent = idx === currentIdx;
+                    const isMissing = Boolean(missingQuestionIds[q.question_id]) && !answered;
+                    return (
+                      <button
+                        key={q.question_id}
+                        type="button"
+                        onClick={() => setCurrentIdx(idx)}
+                        className={`h-6 min-w-[24px] rounded-full px-2 text-[10px] font-bold transition ${
+                          isCurrent
+                            ? "bg-[#352972] text-white"
+                            : isMissing
+                            ? "bg-rose-500/20 text-rose-500 ring-1 ring-rose-500"
+                            : answered
+                            ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                            : darkMode
+                            ? "bg-slate-800 text-slate-400"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        Q{idx + 1}
+                      </button>
+                    );
+                  })}
+                  <span className="ml-1 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase text-[#352972] dark:text-indigo-300">
+                    {currentQuestion.difficulty}
+                  </span>
+                </div>
               </div>
               <ProgressBar
                 value={((currentIdx + 1) / session.questions.length) * 100}
@@ -258,15 +278,26 @@ export default function ArenaPage() {
                 <textarea
                   rows={4}
                   value={answers[currentQuestion.question_id] || ""}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const val = e.target.value;
                     setAnswers((prev) => ({
                       ...prev,
-                      [currentQuestion.question_id]: e.target.value,
-                    }))
-                  }
+                      [currentQuestion.question_id]: val,
+                    }));
+                    if (val.trim()) {
+                      setMissingQuestionIds((prev) => ({
+                        ...prev,
+                        [currentQuestion.question_id]: false,
+                      }));
+                    }
+                    if (errorMsg) setErrorMsg("");
+                  }}
                   placeholder="Write your recall in English, or tap Speak Answer to answer in your own language..."
                   className={`w-full rounded-xl border p-3.5 text-sm outline-none focus:border-indigo-500 ${
-                    darkMode
+                    missingQuestionIds[currentQuestion.question_id] &&
+                    !(answers[currentQuestion.question_id] || "").trim()
+                      ? "border-rose-500"
+                      : darkMode
                       ? "border-slate-700 bg-slate-950 text-white"
                       : "border-slate-200 bg-[#F9FAFD] text-slate-900"
                   }`}
@@ -303,37 +334,41 @@ export default function ArenaPage() {
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={() =>
-                  setSubmittedIds((p) => ({ ...p, [currentQuestion.question_id]: true }))
-                }
-                className={`rounded-xl border px-4 py-2 text-xs font-semibold transition ${
+                disabled={isFirst}
+                onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-semibold transition disabled:opacity-40 ${
                   darkMode
                     ? "border-slate-700 bg-slate-800 text-slate-200"
                     : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                 }`}
               >
-                {submittedIds[currentQuestion.question_id] ? "Answer Saved ✓" : "Submit Answer"}
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Previous</span>
               </button>
 
-              {isLast ? (
-                <button
-                  type="button"
-                  onClick={handleFinish}
-                  disabled={loading}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
-                >
-                  <span>{loading ? "Grading..." : "Finish & Grade"}</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setCurrentIdx((i) => i + 1)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#352972] px-5 py-2 text-xs font-bold text-white hover:bg-[#251C54]"
-                >
-                  <span>Next Question</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {!isLast && (
+                  <button
+                    type="button"
+                    onClick={() => setCurrentIdx((i) => i + 1)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#352972] px-5 py-2 text-xs font-bold text-white hover:bg-[#251C54]"
+                  >
+                    <span>Next Question</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+
+                {isLast && (
+                  <button
+                    type="button"
+                    onClick={handleFinish}
+                    disabled={loading}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+                  >
+                    <span>{loading ? "Grading..." : "Finish & Grade"}</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -393,6 +428,7 @@ export default function ArenaPage() {
                 onClick={() => {
                   setSession(null);
                   setResult(null);
+                  setErrorMsg("");
                 }}
                 className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-[#352972] px-5 py-2 text-xs font-bold text-white hover:bg-[#251C54]"
               >

@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -14,10 +15,9 @@ import {
 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { ShelfMindLogo } from "@/components/ShelfMindLogo";
+import { api, AuthUserResponse } from "@/lib/api";
 
 type Mode = "login" | "register" | "reset";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "";
 
 function evalPassword(pw: string) {
   const checks = {
@@ -30,9 +30,36 @@ function evalPassword(pw: string) {
   return { checks, score, valid: score === 4 };
 }
 
-export default function LoginPage() {
-  const { updateUsername } = useApp();
-  const [mode, setMode] = useState<Mode>("login");
+function getSafeNextPath(rawNext: string | null): string {
+  if (!rawNext) return "/";
+  const trimmed = rawNext.trim();
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return trimmed;
+  }
+  return "/";
+}
+
+function LoginPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { hydrateAfterAuth } = useApp();
+
+  const initialMode = useMemo<Mode>(() => {
+    const m = searchParams.get("mode")?.toLowerCase();
+    if (m === "register" || m === "reset") return m;
+    return "login";
+  }, [searchParams]);
+
+  const safeNext = useMemo(
+    () => getSafeNextPath(searchParams.get("next")),
+    [searchParams]
+  );
+
+  const [mode, setMode] = useState<Mode>(initialMode);
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [recoveryInput, setRecoveryInput] = useState("");
@@ -45,6 +72,7 @@ export default function LoginPage() {
 
   // One-time recovery code display after Register or Reset
   const [issuedCode, setIssuedCode] = useState<string | null>(null);
+  const [pendingUser, setPendingUser] = useState<AuthUserResponse | null>(null);
   const [copied, setCopied] = useState(false);
 
   const pwState = useMemo(() => evalPassword(password), [password]);
@@ -65,59 +93,50 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
-      let endpoint = "/api/auth/login";
-      let body: Record<string, string> = { username: username.trim(), password };
-
+      let data: AuthUserResponse;
       if (mode === "register") {
-        endpoint = "/api/auth/register";
-        body = { username: username.trim(), password, preferred_lang: preferredLang };
+        data = await api.register({
+          username: username.trim(),
+          password,
+          preferred_lang: preferredLang,
+        });
       } else if (mode === "reset") {
-        endpoint = "/api/auth/reset-password";
-        body = {
+        data = await api.resetPassword({
           username: username.trim(),
           recovery_code: recoveryInput.trim(),
           new_password: password,
-        };
+        });
+      } else {
+        data = await api.login({
+          username: username.trim(),
+          password,
+        });
       }
-
-      const res = await fetch(`${API_BASE}${endpoint}`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-
-      if (!res.ok) {
-        const text = await res.text().catch(() => "");
-        let detail = "";
-        try {
-          const data = JSON.parse(text);
-          detail = data.detail || "";
-        } catch {
-          // Non-JSON response
-        }
-        fail(
-          detail ||
-            `Authentication failed (HTTP ${res.status})${
-              text && text.length < 180 ? `: ${text}` : ""
-            }`
-        );
-        return;
-      }
-
-      const data = await res.json();
-      await updateUsername(data.username);
 
       if (data.recovery_code) {
+        setPendingUser(data);
         setIssuedCode(data.recovery_code);
         return;
       }
-      window.location.href = "/";
-    } catch {
-      fail("Could not reach the backend server.");
+
+      await hydrateAfterAuth(data);
+      router.replace(safeNext);
+    } catch (err) {
+      fail(err instanceof Error ? err.message : "Could not reach the backend server.");
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleConfirmSavedCode = async () => {
+    if (pendingUser) {
+      try {
+        await hydrateAfterAuth(pendingUser);
+      } catch {
+        // Fallback hard nav if hydration fails
+      }
+    }
+    router.replace(safeNext);
   };
 
   const copyCode = () => {
@@ -192,12 +211,10 @@ export default function LoginPage() {
 
             <button
               type="button"
-              onClick={() => {
-                window.location.href = "/";
-              }}
+              onClick={handleConfirmSavedCode}
               className="w-full rounded-xl bg-indigo-500 py-3 text-sm font-semibold text-white transition hover:bg-indigo-400"
             >
-              I saved it — Enter ShelfMind →
+              I saved it — Continue →
             </button>
           </motion.div>
         ) : (
@@ -234,7 +251,7 @@ export default function LoginPage() {
             <motion.form
               key={shakeKey}
               initial={shakeKey > 0 ? { x: -6 } : false}
-              animate={shakeKey > 0 ? { x: [ -6, 6, -4, 4, 0 ] } : undefined}
+              animate={shakeKey > 0 ? { x: [-6, 6, -4, 4, 0] } : undefined}
               transition={{ duration: 0.3 }}
               onSubmit={handleSubmit}
               className="space-y-4"
@@ -340,9 +357,9 @@ export default function LoginPage() {
                     onChange={(e) => setPreferredLang(e.target.value)}
                     className="w-full rounded-xl border border-white/12 bg-black/45 px-3.5 py-2.5 text-sm text-white outline-none transition focus:border-indigo-400"
                   >
-                    <option value="en">English (en)</option>
-                    <option value="hi">Hindi (hi)</option>
-                    <option value="ta">Tamil (ta)</option>
+                    <option value="en">English (en-IN)</option>
+                    <option value="hi">Hindi (hi-IN)</option>
+                    <option value="ta">Tamil (ta-IN)</option>
                   </select>
                 </div>
               )}
@@ -383,6 +400,14 @@ export default function LoginPage() {
         )}
       </motion.div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#070709]" />}>
+      <LoginPageContent />
+    </Suspense>
   );
 }
 

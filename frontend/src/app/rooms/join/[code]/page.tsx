@@ -6,16 +6,7 @@ import { useParams } from "next/navigation";
 import { Users } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AppProvider";
-
-interface InvitePreview {
-  id: string;
-  name: string;
-  invite_code: string;
-  owner_username: string;
-  member_count: number;
-}
-
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "";
+import { api, InvitePreview } from "@/lib/api";
 
 export default function JoinRoomPage() {
   const params = useParams();
@@ -34,36 +25,37 @@ export default function JoinRoomPage() {
 
   useEffect(() => {
     if (!code) return;
-    (async () => {
-      try {
-        const res = await fetch(`${API_BASE}/api/rooms/invite/${code}`);
-        if (!res.ok) {
-          setError("This room invite link is invalid or has expired.");
-          return;
+    let cancelled = false;
+    setError("");
+    api
+      .previewInvite(code)
+      .then((data) => {
+        if (!cancelled) setInvite(data);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "This room invite link is invalid or has expired."
+          );
         }
-        setInvite((await res.json()) as InvitePreview);
-      } catch {
-        setError("Could not load room invite.");
-      }
-    })();
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [code]);
 
   const handleRequest = async () => {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`${API_BASE}/api/rooms/invite/${code}/request`, {
-        method: "POST",
-        credentials: "include",
-      });
-      if (!res.ok) {
-        setError("Please sign in first to request access.");
-        return;
-      }
-      const data = await res.json();
+      const data = await api.requestJoinRoom(code);
       setStatus(data.status || "pending");
-    } catch {
-      setError("Network error sending join request.");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not send join request."
+      );
     } finally {
       setLoading(false);
     }
@@ -77,7 +69,31 @@ export default function JoinRoomPage() {
             <Users className="h-6 w-6" />
           </div>
 
-          {error && <p className="text-xs font-medium text-rose-500">{error}</p>}
+          {error && (
+            <div className="space-y-3">
+              <p role="alert" className="text-xs font-medium text-rose-500">
+                {error}
+              </p>
+              <div className="flex items-center justify-center gap-2">
+                <Link
+                  href="/rooms"
+                  className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+                >
+                  Back to Rooms
+                </Link>
+                <Link
+                  href="/"
+                  className={`rounded-xl border px-4 py-2 text-xs font-semibold ${
+                    darkMode
+                      ? "border-zinc-700 text-zinc-200 hover:bg-zinc-800"
+                      : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  Home
+                </Link>
+              </div>
+            </div>
+          )}
 
           {invite && (
             <>
@@ -96,14 +112,28 @@ export default function JoinRoomPage() {
                   <p className="rounded-xl bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                     {status === "accepted"
                       ? "You are already a member of this room!"
+                      : status === "rejected"
+                      ? "Your previous request was declined."
                       : "Request sent! Waiting for the owner to accept."}
                   </p>
-                  <Link
-                    href="/rooms"
-                    className="inline-block rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
-                  >
-                    Go to Rooms
-                  </Link>
+                  <div className="flex items-center justify-center gap-2">
+                    <Link
+                      href="/rooms"
+                      className="inline-block rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+                    >
+                      Back to Rooms
+                    </Link>
+                    <Link
+                      href="/"
+                      className={`inline-block rounded-xl border px-4 py-2 text-xs font-semibold ${
+                        darkMode
+                          ? "border-zinc-700 text-zinc-200 hover:bg-zinc-800"
+                          : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      Home
+                    </Link>
+                  </div>
                 </div>
               ) : (
                 <button

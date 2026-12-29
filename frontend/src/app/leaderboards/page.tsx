@@ -8,13 +8,22 @@ import { LeaderboardPanel } from "@/components/LeaderboardPanel";
 import { useApp } from "@/components/AppProvider";
 
 export default function LeaderboardsPage() {
-  const { books, profile, darkMode } = useApp();
+  const { books, selectedBookId, isAuthenticated, profile, darkMode } = useApp();
   const [tab, setTab] = useState<"book" | "overall">("overall");
-  const [bookId, setBookId] = useState(books[0]?.book_id || "");
+  const [bookId, setBookId] = useState(selectedBookId || books[0]?.book_id || "");
   const [bookBoard, setBookBoard] = useState<LeaderboardResponse | null>(null);
   const [overallBoard, setOverallBoard] = useState<LeaderboardResponse | null>(null);
+  const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
+    if (!bookId && books.length > 0) {
+      setBookId(selectedBookId || books[0].book_id);
+    }
+  }, [bookId, books, selectedBookId]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    setErrorMsg("");
     (async () => {
       try {
         const [overall, perBook] = await Promise.all([
@@ -23,11 +32,13 @@ export default function LeaderboardsPage() {
         ]);
         setOverallBoard(overall);
         if (perBook) setBookBoard(perBook);
-      } catch {
-        // Offline fallback state
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error ? err.message : "Could not load leaderboard rankings."
+        );
       }
     })();
-  }, [bookId]);
+  }, [bookId, isAuthenticated]);
 
   return (
     <AppShell>
@@ -56,6 +67,15 @@ export default function LeaderboardsPage() {
             ) : undefined
           }
         />
+
+        {errorMsg && (
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300"
+          >
+            {errorMsg}
+          </div>
+        )}
 
         <LeaderboardPanel
           tab={tab}

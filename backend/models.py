@@ -1,11 +1,55 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Dict, List, Literal, Optional
-from pydantic import BaseModel, Field
+from typing import List, Literal, Optional
+from pydantic import BaseModel, Field, field_validator
 
 
 SupportedLanguage = Literal["en-IN", "hi-IN", "ta-IN"]
+
+ALLOWED_BULBUL_SPEAKERS = frozenset(
+    {
+        "priya",
+        "neha",
+        "pooja",
+        "simran",
+        "kavya",
+        "ishita",
+        "shreya",
+        "roopa",
+        "amelia",
+        "sophia",
+        "ritu",
+        "aditya",
+        "rahul",
+        "rohan",
+        "amit",
+        "dev",
+        "ratan",
+        "varun",
+        "manan",
+        "sumit",
+        "kabir",
+        "aayan",
+        "ashutosh",
+        "advait",
+        "anand",
+        "tarun",
+        "sunny",
+        "mani",
+        "gokul",
+        "vijay",
+        "shruti",
+        "suhani",
+        "mohit",
+        "kavitha",
+        "rehan",
+        "soham",
+        "rupali",
+        "shubh",
+        "anushka",  # legacy bulbul:v2 alias mapped to priya in audio_narrator
+    }
+)
 
 
 def utc_now_iso() -> str:
@@ -43,6 +87,7 @@ class BookRecord(BaseModel):
     page_count: int = Field(..., ge=1)
     source_language: SupportedLanguage = "en-IN"
     is_public_domain: bool = True
+    owner_username: Optional[str] = None
     sections: List[BookSection] = Field(default_factory=list)
     created_at: str = Field(default_factory=utc_now_iso)
 
@@ -52,15 +97,32 @@ class BookIngestTextRequest(BaseModel):
     author: str = Field(default="Public Domain", max_length=80)
     page_count: int = Field(..., ge=1, le=2000)
     source_language: SupportedLanguage = "en-IN"
-    content: str = Field(..., min_length=20)
+    content: str = Field(..., min_length=20, max_length=150_000)
+
+
+class PreferencesUpdateRequest(BaseModel):
+    preferred_lang: Optional[str] = Field(default=None, max_length=12)
+    theme_pref: Optional[Literal["light", "dark"]] = None
+
+
+class BookProgressItem(BaseModel):
+    book_id: str
+    recall_accuracy: float = 0.0
+    verified_sessions: int = 0
+    book_score: float = 0.0
+
+
+class ProgressResponse(BaseModel):
+    items: List[BookProgressItem] = Field(default_factory=list)
 
 
 class RecallGenerateRequest(BaseModel):
-    username: str
+    username: Optional[str] = None
     book_id: str
     section_id: Optional[str] = None
     target_language: SupportedLanguage = "en-IN"
     num_questions: int = Field(default=3, ge=1, le=5)
+    difficulty: Literal["easy", "medium", "hard"] = "medium"
 
 
 class RecallQuestion(BaseModel):
@@ -90,7 +152,7 @@ class RecallAnswerItem(BaseModel):
 
 class RecallSubmitRequest(BaseModel):
     session_id: str
-    username: str
+    username: Optional[str] = None
     answers: List[RecallAnswerItem]
 
 
@@ -120,6 +182,16 @@ class NarrateRequest(BaseModel):
     section_id: str
     target_language: SupportedLanguage = "en-IN"
     speaker: str = "priya"
+
+    @field_validator("speaker")
+    @classmethod
+    def validate_speaker(cls, value: str) -> str:
+        cleaned = (value or "").strip().lower()
+        if not cleaned:
+            return "priya"
+        if cleaned not in ALLOWED_BULBUL_SPEAKERS:
+            raise ValueError(f"Unsupported speaker '{value}'.")
+        return cleaned
 
 
 class NarrateResponse(BaseModel):

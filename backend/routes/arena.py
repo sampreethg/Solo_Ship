@@ -1,18 +1,23 @@
 from __future__ import annotations
 
+import logging
 import re
 import uuid
-from typing import List
+from pathlib import Path
+from typing import List, Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
+from backend.db.database import USE_POSTGRES, get_conn
 from backend.models import (
     BookIngestTextRequest,
+    BookProgressItem,
     BookRecord,
     LeaderboardEntry,
     LeaderboardResponse,
     NarrateRequest,
     NarrateResponse,
+    ProgressResponse,
     RecallGenerateRequest,
     RecallSession,
     RecallSubmitRequest,
@@ -21,14 +26,24 @@ from backend.models import (
     SupportedLanguage,
     UserProfile,
 )
+from backend.routes.auth import AuthUser, get_current_user, get_optional_user
 from backend.services.audio_narrator import narrate_section
 from backend.services.document_ai import extract_sections_from_pdf, extract_sections_from_text
 from backend.services.llm_recall import generate_recall_questions, grade_recall_answers
-from backend.db.database import get_conn
 from backend.services.scoring import ReaderBookStats, overall_leaderboard, per_book_score
 from backend.store import store
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api", tags=["arena"])
+
+_MAX_PDF_BYTES = 10 * 1024 * 1024  # 10 MB
+_MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB
+_MAX_INGESTED_BOOKS_PER_USER = 20
+_MAX_TOTAL_INGESTED_BOOKS = 200
+
+_ALLOWED_AUDIO_EXTS = frozenset({".webm", ".wav", ".mp3", ".ogg", ".m4a", ".mp4", ".aac", ".flac", ".opus"})
+_ALLOWED_AUDIO_MIMES = frozenset({"video/webm", "application/ogg"})
 
 
 def _slugify(title: str) -> str:
@@ -36,20 +51,64 @@ def _slugify(title: str) -> str:
     return f"{slug[:24]}-{uuid.uuid4().hex[:6]}" if slug else f"book-{uuid.uuid4().hex[:8]}"
 
 
+def _assert_book_access(book: BookRecord, current_user: Optional[AuthUser]) -> None:
+    if book.owner_username is None:
+        return
+    if current_user is None:
+        raise HTTPException(status_code=401, detail="Authentication required for this book.")
+    if book.owner_username != current_user.username:
+        raise HTTPException(status_code=403, detail="You do not have access to this book.")
+
+
+def _check_ingest_quota(username: str) -> None:
+    user_books = sum(1 for b in store.books.values() if b.owner_username == username)
+    if user_books >= _MAX_INGESTED_BOOKS_PER_USER:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Ingested book limit ({_MAX_INGESTED_BOOKS_PER_USER}) reached for this account.",
+        )
+    total_ingested = sum(1 for b in store.books.values() if b.owner_username is not None)
+    if total_ingested >= _MAX_TOTAL_INGESTED_BOOKS:
+        raise HTTPException(
+            status_code=429,
+            detail="Server book ingestion capacity temporarily reached.",
+        )
+
+
+def _db_book_id(book: BookRecord) -> str:
+    """Return a Postgres-compatible UUID when USE_POSTGRES is enabled, or slug on SQLite."""
+    if not USE_POSTGRES:
+        return book.book_id
+    try:
+        return str(uuid.UUID(book.book_id))
+    except ValueError:
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, f"soloship:{book.book_id}"))
+
+
 @router.post("/session", response_model=UserProfile)
-async def create_or_join_session(payload: SessionCreateRequest) -> UserProfile:
-    """Create or resume an anonymous username-only reader session."""
-    return store.get_or_create_user(payload.username, payload.preferred_language)
+async def create_or_join_session(
+    payload: SessionCreateRequest,
+    current_user: AuthUser = Depends(get_current_user),
+) -> UserProfile:
+    """Resume or update the authenticated reader's session profile."""
+    if payload.username.strip().lower() != current_user.username.lower():
+        raise HTTPException(status_code=403, detail="Cannot create or modify another user's session.")
+    store.ensure_user_hydrated(current_user.username)
+    return store.get_or_create_user(current_user.username, payload.preferred_language)
 
 
 @router.get("/books", response_model=List[BookRecord])
-async def list_books(include_text: bool = True) -> List[BookRecord]:
-    """List available public-domain and ingested books.
-
-    Pass include_text=false for fast mobile catalog loading (~2KB payload)
-    and fetch individual sections via GET /api/books/{book_id}/sections/{section_id}.
-    """
-    books = list(store.books.values())
+async def list_books(
+    include_text: bool = True,
+    current_user: Optional[AuthUser] = Depends(get_optional_user),
+) -> List[BookRecord]:
+    """List public-domain classics and the authenticated user's own ingested books."""
+    books = [
+        b
+        for b in store.books.values()
+        if b.owner_username is None
+        or (current_user is not None and b.owner_username == current_user.username)
+    ]
     if include_text:
         return books
     return [
@@ -63,11 +122,16 @@ async def list_books(include_text: bool = True) -> List[BookRecord]:
 
 
 @router.get("/books/{book_id}/sections/{section_id}")
-async def get_book_section(book_id: str, section_id: str) -> dict[str, object]:
+async def get_book_section(
+    book_id: str,
+    section_id: str,
+    current_user: Optional[AuthUser] = Depends(get_optional_user),
+) -> dict[str, object]:
     """Fetch a single section's text on demand (fast on mobile + anti-bulk-download)."""
     book = store.books.get(book_id)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found.")
+    _assert_book_access(book, current_user)
     section = next((s for s in book.sections if s.section_id == section_id), None)
     if not section:
         raise HTTPException(status_code=404, detail="Section not found.")
@@ -75,8 +139,12 @@ async def get_book_section(book_id: str, section_id: str) -> dict[str, object]:
 
 
 @router.post("/books/ingest", response_model=BookRecord)
-async def ingest_book_text(payload: BookIngestTextRequest) -> BookRecord:
-    """Ingest a text excerpt and split it into recallable chapters/sections."""
+async def ingest_book_text(
+    payload: BookIngestTextRequest,
+    current_user: AuthUser = Depends(get_current_user),
+) -> BookRecord:
+    """Ingest a text excerpt scoped to the authenticated user."""
+    _check_ingest_quota(current_user.username)
     book_id = _slugify(payload.title)
     sections = extract_sections_from_text(payload.content, payload.page_count, book_id)
     if not sections:
@@ -88,7 +156,8 @@ async def ingest_book_text(payload: BookIngestTextRequest) -> BookRecord:
         author=payload.author.strip() or "Public Domain",
         page_count=payload.page_count,
         source_language=payload.source_language,
-        is_public_domain=True,
+        is_public_domain=False,
+        owner_username=current_user.username,
         sections=sections,
     )
     store.books[book_id] = record
@@ -102,26 +171,48 @@ async def ingest_book_pdf(
     page_count: int = Form(0),
     source_language: SupportedLanguage = Form("en-IN"),
     file: UploadFile = File(...),
+    current_user: AuthUser = Depends(get_current_user),
 ) -> BookRecord:
-    """Ingest an uploaded PDF using Document AI (with local pypdf fallback)."""
-    pdf_bytes = await file.read()
+    """Ingest an uploaded PDF (max 10 MB) scoped to the authenticated user."""
+    _check_ingest_quota(current_user.username)
+
+    filename = file.filename or "chapter.pdf"
+    content_type = (file.content_type or "").lower().split(";")[0].strip()
+    if content_type and content_type not in ("application/pdf", "application/x-pdf", "application/octet-stream"):
+        raise HTTPException(status_code=400, detail="Uploaded file must be a valid PDF.")
+    if content_type == "application/octet-stream" and not filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Uploaded file must have a .pdf extension.")
+
+    pdf_bytes = await file.read(_MAX_PDF_BYTES + 1)
     if not pdf_bytes:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(pdf_bytes) > _MAX_PDF_BYTES:
+        raise HTTPException(status_code=413, detail="PDF file exceeds the 10 MB size limit.")
+    if not pdf_bytes.lstrip().startswith(b"%PDF-"):
+        raise HTTPException(status_code=400, detail="Invalid PDF file (missing %PDF- header).")
 
     book_id = _slugify(title)
-    sections, detected_pages = await extract_sections_from_pdf(
-        pdf_bytes=pdf_bytes,
-        filename=file.filename or "chapter.pdf",
-        page_count_hint=page_count if page_count > 0 else None,
-        book_id=book_id,
-    )
+    try:
+        sections, detected_pages = await extract_sections_from_pdf(
+            pdf_bytes=pdf_bytes,
+            filename=filename,
+            page_count_hint=page_count if page_count > 0 else None,
+            book_id=book_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if not sections:
+        raise HTTPException(status_code=400, detail="Could not extract readable sections from PDF.")
+
     record = BookRecord(
         book_id=book_id,
         title=title.strip(),
         author=author.strip() or "Public Domain",
         page_count=detected_pages,
         source_language=source_language,
-        is_public_domain=True,
+        is_public_domain=False,
+        owner_username=current_user.username,
         sections=sections,
     )
     store.books[book_id] = record
@@ -129,12 +220,21 @@ async def ingest_book_pdf(
 
 
 @router.post("/recall/generate", response_model=RecallSession)
-async def recall_generate(payload: RecallGenerateRequest) -> RecallSession:
+async def recall_generate(
+    payload: RecallGenerateRequest,
+    current_user: AuthUser = Depends(get_current_user),
+) -> RecallSession:
     """Generate grounded active-recall questions for a book section."""
-    store.get_or_create_user(payload.username, payload.target_language)
+    if payload.username is not None and payload.username.strip() and payload.username.strip() != current_user.username:
+        raise HTTPException(status_code=403, detail="Cannot generate recall for another user.")
+
     book = store.books.get(payload.book_id)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found.")
+    _assert_book_access(book, current_user)
+
+    store.ensure_user_hydrated(current_user.username)
+    store.get_or_create_user(current_user.username, payload.target_language)
 
     if payload.section_id:
         section = next((s for s in book.sections if s.section_id == payload.section_id), None)
@@ -148,15 +248,16 @@ async def recall_generate(payload: RecallGenerateRequest) -> RecallSession:
         section=section,
         target_language=payload.target_language,
         num_questions=payload.num_questions,
+        difficulty=payload.difficulty,
     )
     session = RecallSession(
         session_id=f"rs-{uuid.uuid4().hex[:10]}",
-        username=payload.username.strip(),
+        username=current_user.username,
         book_id=book.book_id,
         target_language=payload.target_language,
         questions=questions,
     )
-    store.sessions[session.session_id] = session
+    store.add_session(session)
     return session
 
 
@@ -177,19 +278,34 @@ def _persist_book_progress(
                 return
             user_id = str(u_row["id"])
 
-            b_row = conn.execute("SELECT id FROM books WHERE id = ?", (book.book_id,)).fetchone()
-            if not b_row:
+            db_bid = _db_book_id(book)
+            b_row = conn.execute("SELECT id FROM books WHERE id = ?", (db_bid,)).fetchone()
+            if not b_row and USE_POSTGRES:
+                b_row = conn.execute(
+                    "SELECT id FROM books WHERE lower(title) = lower(?)",
+                    (book.title,),
+                ).fetchone()
+            if b_row:
+                db_bid = str(b_row["id"])
+            else:
                 conn.execute(
                     """
                     INSERT INTO books (id, title, author, license_tag, total_pages, total_chapters, scale_factor)
-                    VALUES (?, ?, ?, 'public_domain', ?, ?, 1.0)
+                    VALUES (?, ?, ?, ?, ?, ?, 1.0)
                     """,
-                    (book.book_id, book.title, book.author, book.page_count, max(1, len(book.sections))),
+                    (
+                        db_bid,
+                        book.title,
+                        book.author,
+                        "public_domain" if book.is_public_domain else "user_upload",
+                        book.page_count,
+                        max(1, len(book.sections)),
+                    ),
                 )
 
             existing = conn.execute(
                 "SELECT id FROM user_book_progress WHERE user_id = ? AND book_id = ?",
-                (user_id, book.book_id),
+                (user_id, db_bid),
             ).fetchone()
             acc_pct = round(b_stats.recall_accuracy * 100.0, 2)
             if existing:
@@ -211,7 +327,7 @@ def _persist_book_progress(
                     (
                         str(uuid.uuid4()),
                         user_id,
-                        book.book_id,
+                        db_bid,
                         book.page_count,
                         acc_pct,
                         b_stats.verified_sessions,
@@ -258,9 +374,9 @@ def _persist_book_progress(
                         (user_id, books_count, total_pages, avg_mark, overall_val),
                     )
             conn.commit()
-    except Exception:
+    except Exception as exc:
         # Keep recall submission resilient if DB is temporarily unreachable
-        pass
+        logger.warning("Failed to persist book progress for %s: %s", username, exc)
 
 
 def _load_leaderboard_stats_from_db() -> dict[str, dict[str, ReaderBookStats]]:
@@ -272,7 +388,7 @@ def _load_leaderboard_stats_from_db() -> dict[str, dict[str, ReaderBookStats]]:
         with get_conn() as conn:
             rows = conn.execute(
                 """
-                SELECT u.username, u.streak_days, p.book_id, p.test_mark, p.tests_taken, b.total_pages
+                SELECT u.username, u.streak_days, p.book_id, p.test_mark, p.tests_taken, b.title, b.total_pages
                 FROM user_book_progress p
                 JOIN users u ON u.id = p.user_id
                 LEFT JOIN books b ON b.id = p.book_id
@@ -280,7 +396,9 @@ def _load_leaderboard_stats_from_db() -> dict[str, dict[str, ReaderBookStats]]:
             ).fetchall()
         for r in rows:
             uname = str(r["username"])
-            bid = str(r["book_id"])
+            bid = store.resolve_book_slug(str(r["book_id"]), r["title"])
+            if bid in merged.get(uname, {}):
+                continue
             pages = int(r["total_pages"] or (store.books[bid].page_count if bid in store.books else 120))
             merged.setdefault(uname, {})[bid] = ReaderBookStats(
                 username=uname,
@@ -288,26 +406,47 @@ def _load_leaderboard_stats_from_db() -> dict[str, dict[str, ReaderBookStats]]:
                 page_count=pages,
                 recall_accuracy=float(r["test_mark"] or 0.0) / 100.0,
                 verified_sessions=int(r["tests_taken"] or 0),
-                streak_days=int(r["streak_days"] or 1),
+                streak_days=max(1, int(r["streak_days"] or 1)),
                 prism_confidence=0.88,
             )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Failed to load leaderboard stats from DB: %s", exc)
     return merged
 
 
 @router.post("/recall/submit", response_model=RecallSubmitResponse)
-async def recall_submit(payload: RecallSubmitRequest) -> RecallSubmitResponse:
+async def recall_submit(
+    payload: RecallSubmitRequest,
+    current_user: AuthUser = Depends(get_current_user),
+) -> RecallSubmitResponse:
     """Grade submitted answers, update reader stats, and return calibrated feedback."""
+    if payload.username is not None and payload.username.strip() and payload.username.strip() != current_user.username:
+        raise HTTPException(status_code=403, detail="Cannot submit recall for another user.")
+
     session = store.sessions.get(payload.session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Recall session not found.")
-    if session.username != payload.username.strip():
-        raise HTTPException(status_code=403, detail="Session does not belong to this username.")
+    if session.username != current_user.username:
+        raise HTTPException(status_code=403, detail="Session does not belong to this user.")
+    if session.submitted:
+        raise HTTPException(status_code=409, detail="Recall session already submitted.")
+
+    if not payload.answers:
+        raise HTTPException(status_code=422, detail="At least one answer is required.")
+
+    valid_qids = {q.question_id for q in session.questions}
+    seen_qids: set[str] = set()
+    for item in payload.answers:
+        if item.question_id in seen_qids:
+            raise HTTPException(status_code=400, detail="Duplicate question_id in answers.")
+        if item.question_id not in valid_qids:
+            raise HTTPException(status_code=400, detail="Invalid question_id for this recall session.")
+        seen_qids.add(item.question_id)
 
     book = store.books.get(session.book_id)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found.")
+    _assert_book_access(book, current_user)
 
     grades, avg_accuracy, avg_conf = await grade_recall_answers(
         book=book,
@@ -318,6 +457,7 @@ async def recall_submit(payload: RecallSubmitRequest) -> RecallSubmitResponse:
     session.submitted = True
     session.prism_confidence = avg_conf
 
+    store.ensure_user_hydrated(session.username)
     updated_profile = store.update_reader_book_result(
         username=session.username,
         book=book,
@@ -342,12 +482,58 @@ async def recall_submit(payload: RecallSubmitRequest) -> RecallSubmitResponse:
     )
 
 
+@router.get("/progress", response_model=ProgressResponse)
+async def get_my_progress(
+    current_user: AuthUser = Depends(get_current_user),
+) -> ProgressResponse:
+    """Return per-book recall progress merged from DB user_book_progress and store."""
+    store.ensure_user_hydrated(current_user.username)
+    merged: dict[str, BookProgressItem] = {}
+
+    try:
+        with get_conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT p.book_id, p.test_mark, p.tests_taken, p.book_score, b.title
+                FROM user_book_progress p
+                LEFT JOIN books b ON b.id = p.book_id
+                WHERE p.user_id = ?
+                """,
+                (current_user.id,),
+            ).fetchall()
+        for r in rows:
+            bid = store.resolve_book_slug(str(r["book_id"]), r["title"])
+            merged[bid] = BookProgressItem(
+                book_id=bid,
+                recall_accuracy=round(float(r["test_mark"] or 0.0), 1),
+                verified_sessions=int(r["tests_taken"] or 0),
+                book_score=round(float(r["book_score"] or 0.0), 2),
+            )
+    except Exception as exc:
+        logger.warning("Failed to load progress from DB for %s: %s", current_user.username, exc)
+
+    user_stats = store.reader_book_stats.get(current_user.username, {})
+    for bid, stats in user_stats.items():
+        merged[bid] = BookProgressItem(
+            book_id=bid,
+            recall_accuracy=round(stats.recall_accuracy * 100.0, 1),
+            verified_sessions=stats.verified_sessions,
+            book_score=per_book_score(stats),
+        )
+
+    return ProgressResponse(items=list(merged.values()))
+
+
 @router.get("/leaderboards/book/{book_id}", response_model=LeaderboardResponse)
-async def get_book_leaderboard(book_id: str) -> LeaderboardResponse:
+async def get_book_leaderboard(
+    book_id: str,
+    current_user: AuthUser = Depends(get_current_user),
+) -> LeaderboardResponse:
     """Return the ranked leaderboard for a single book (DB-backed single source of truth)."""
     book = store.books.get(book_id)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found.")
+    _assert_book_access(book, current_user)
 
     all_stats = _load_leaderboard_stats_from_db()
     raw_rows = []
@@ -391,7 +577,9 @@ async def get_book_leaderboard(book_id: str) -> LeaderboardResponse:
 
 
 @router.get("/leaderboards/overall", response_model=LeaderboardResponse)
-async def get_overall_leaderboard() -> LeaderboardResponse:
+async def get_overall_leaderboard(
+    current_user: AuthUser = Depends(get_current_user),
+) -> LeaderboardResponse:
     """Return the overall weighted leaderboard across all books (DB-backed single source of truth)."""
     all_stats = _load_leaderboard_stats_from_db()
     stats_by_reader = {
@@ -409,11 +597,15 @@ async def get_overall_leaderboard() -> LeaderboardResponse:
 
 
 @router.post("/narrate", response_model=NarrateResponse)
-async def narrate_book_section(payload: NarrateRequest) -> NarrateResponse:
+async def narrate_book_section(
+    payload: NarrateRequest,
+    current_user: AuthUser = Depends(get_current_user),
+) -> NarrateResponse:
     """Lazily translate and narrate a single book section with caching."""
     book = store.books.get(payload.book_id)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found.")
+    _assert_book_access(book, current_user)
     section = next((s for s in book.sections if s.section_id == payload.section_id), None)
     if not section:
         raise HTTPException(status_code=404, detail="Section not found.")
@@ -431,17 +623,31 @@ async def narrate_book_section(payload: NarrateRequest) -> NarrateResponse:
 async def recall_transcribe(
     file: UploadFile = File(...),
     language_code: str = Form("unknown"),
+    current_user: AuthUser = Depends(get_current_user),
 ) -> dict[str, object]:
     """Transcribe a spoken recall answer (Saaras V4) and translate to English (Mayura / Sarvam-Translate)."""
     from backend.services.voice_recall import transcribe_and_translate_audio
 
-    audio_bytes = await file.read()
+    filename = file.filename or "recall.webm"
+    ext = Path(filename).suffix.lower()
+    content_type = (file.content_type or "").lower().split(";")[0].strip()
+
+    is_audio_mime = content_type.startswith("audio/") or content_type in _ALLOWED_AUDIO_MIMES
+    is_valid_ext = ext in _ALLOWED_AUDIO_EXTS
+    if content_type and not is_audio_mime and not (content_type == "application/octet-stream" and is_valid_ext):
+        raise HTTPException(status_code=400, detail="Unsupported audio MIME type.")
+    if not content_type and not is_valid_ext:
+        raise HTTPException(status_code=400, detail="Unsupported audio file format.")
+
+    audio_bytes = await file.read(_MAX_AUDIO_BYTES + 1)
     if not audio_bytes:
         raise HTTPException(status_code=400, detail="Uploaded audio is empty.")
+    if len(audio_bytes) > _MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Audio upload exceeds the 10 MB size limit.")
 
     return await transcribe_and_translate_audio(
         audio_bytes=audio_bytes,
-        filename=file.filename or "recall.webm",
-        content_type=file.content_type or "audio/webm",
+        filename=filename,
+        content_type=content_type or "audio/webm",
         language_code=language_code,
     )

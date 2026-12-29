@@ -10,10 +10,11 @@ import { BookCard } from "@/components/BookCard";
 import { useApp } from "@/components/AppProvider";
 
 type Filter = "All" | "Reading" | "Completed";
+const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
 export default function LibraryPage() {
   const router = useRouter();
-  const { books, addBook, setSelectedBookId, darkMode } = useApp();
+  const { books, addBook, setSelectedBookId, refreshProgress, markSectionViewed, darkMode } = useApp();
   const [filter, setFilter] = useState<Filter>("All");
   const [showUpload, setShowUpload] = useState(false);
 
@@ -22,20 +23,55 @@ export default function LibraryPage() {
   const [sourceLang, setSourceLang] = useState<SupportedLanguage>("en-IN");
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [uploadMsg, setUploadMsg] = useState("");
+  const [uploadError, setUploadError] = useState("");
+  const [uploadSuccess, setUploadSuccess] = useState("");
 
   const filtered = books.filter((b) =>
     filter === "All" ? true : b.status === filter
   );
 
-  const handleUpload = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!file || !title.trim()) {
-      setUploadMsg("Enter a book title and select a PDF file.");
+  const handleFileChange = (selected: File | null) => {
+    setUploadError("");
+    setUploadSuccess("");
+    if (!selected) {
+      setFile(null);
       return;
     }
+    const isPdfMime =
+      selected.type === "application/pdf" || selected.type === "application/x-pdf";
+    const isPdfExt = selected.name.toLowerCase().endsWith(".pdf");
+    if (!isPdfMime && !isPdfExt) {
+      setFile(null);
+      setUploadError("Please select a valid .pdf file.");
+      return;
+    }
+    if (selected.size === 0) {
+      setFile(null);
+      setUploadError("The selected PDF file is empty.");
+      return;
+    }
+    if (selected.size > MAX_PDF_BYTES) {
+      setFile(null);
+      setUploadError("PDF exceeds the 10 MB upload limit.");
+      return;
+    }
+    setFile(selected);
+  };
+
+  const handleUpload = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUploadError("");
+    setUploadSuccess("");
+    if (!title.trim()) {
+      setUploadError("Enter a book or chapter title.");
+      return;
+    }
+    if (!file) {
+      setUploadError("Select a valid PDF file (max 10 MB).");
+      return;
+    }
+
     setUploading(true);
-    setUploadMsg("");
     try {
       const fd = new FormData();
       fd.append("title", title.trim());
@@ -45,13 +81,14 @@ export default function LibraryPage() {
 
       const created = await api.ingestBookPdf(fd);
       addBook(created);
+      await refreshProgress();
       setTitle("");
       setAuthor("");
       setFile(null);
       setShowUpload(false);
-      router.push("/");
+      setUploadSuccess(`"${created.title}" extracted (${created.sections.length} section(s)) and added to your library.`);
     } catch (err) {
-      setUploadMsg(
+      setUploadError(
         err instanceof Error ? err.message : "PDF extraction failed."
       );
     } finally {
@@ -69,7 +106,10 @@ export default function LibraryPage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setShowUpload((v) => !v)}
+              onClick={() => {
+                setShowUpload((v) => !v);
+                setUploadError("");
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
             >
               {showUpload ? <X className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5" />}
@@ -90,7 +130,7 @@ export default function LibraryPage() {
                   onClick={() => setFilter(f)}
                   className={`rounded-lg px-3 py-1.5 transition ${
                     filter === f
-                      ? "bg-zinc-900 text-white"
+                      ? "bg-zinc-900 text-white dark:bg-indigo-600"
                       : darkMode
                       ? "text-slate-400 hover:text-white"
                       : "text-slate-600 hover:text-slate-900"
@@ -104,6 +144,22 @@ export default function LibraryPage() {
         }
       />
 
+      {uploadSuccess && (
+        <div
+          role="status"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+        >
+          <span>{uploadSuccess}</span>
+          <button
+            type="button"
+            onClick={() => router.push("/")}
+            className="underline hover:opacity-80"
+          >
+            Open in Reader →
+          </button>
+        </div>
+      )}
+
       {showUpload && (
         <form
           onSubmit={handleUpload}
@@ -116,7 +172,7 @@ export default function LibraryPage() {
           <div>
             <h2 className="text-sm font-bold">Upload PDF (Sarvam Document AI)</h2>
             <p className={`text-xs ${darkMode ? "text-zinc-400" : "text-slate-500"}`}>
-              Sections are extracted for reading & recall — the raw PDF is never stored or exposed for download.
+              PDFs up to 10 MB are extracted for reading & recall — the raw file is never stored or exposed.
             </p>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -155,8 +211,7 @@ export default function LibraryPage() {
             <input
               type="file"
               accept="application/pdf,.pdf"
-              required
-              onChange={(e) => setFile(e.target.files?.[0] || null)}
+              onChange={(e) => handleFileChange(e.target.files?.[0] || null)}
               className="text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600/15 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-indigo-600 dark:file:text-indigo-300"
             />
             <button
@@ -164,11 +219,13 @@ export default function LibraryPage() {
               disabled={uploading}
               className="rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-indigo-600"
             >
-              {uploading ? "Extracting with Document AI…" : "Extract & Open"}
+              {uploading ? "Extracting with Document AI…" : "Extract & Add to Library"}
             </button>
           </div>
-          {uploadMsg && (
-            <p className="text-xs font-medium text-rose-500">{uploadMsg}</p>
+          {uploadError && (
+            <p role="alert" className="text-xs font-medium text-rose-500">
+              {uploadError}
+            </p>
           )}
         </form>
       )}
@@ -181,6 +238,9 @@ export default function LibraryPage() {
             darkMode={darkMode}
             onContinue={() => {
               setSelectedBookId(book.book_id);
+              if (book.sections[0]) {
+                markSectionViewed(book.book_id, book.sections[0].section_id);
+              }
               router.push("/");
             }}
           />

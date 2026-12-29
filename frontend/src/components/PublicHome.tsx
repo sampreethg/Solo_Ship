@@ -166,7 +166,7 @@ export function PublicHome() {
             </Link>
             <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
               <Link
-                href="/login"
+                href="/login?mode=register"
                 className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200 sm:gap-1.5 sm:px-3.5"
               >
                 <span className="whitespace-nowrap">Create account</span>
@@ -223,7 +223,7 @@ export function PublicHome() {
             >
               <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
                 <Link
-                  href="/login"
+                  href="/login?mode=register"
                   className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 px-6 py-3.5 text-sm font-semibold text-white shadow-[0_0_32px_rgba(99,102,241,0.35)] transition hover:bg-indigo-400 sm:w-auto"
                 >
                   Start reading free
@@ -421,7 +421,7 @@ export function PublicHome() {
             <div className="mt-8 flex justify-center">
               <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}>
                 <Link
-                  href="/login"
+                  href="/login?mode=register"
                   className="inline-flex items-center gap-2 rounded-xl bg-white px-7 py-3.5 text-sm font-semibold text-zinc-950 shadow-lg transition hover:bg-zinc-200"
                 >
                   Create your handle
