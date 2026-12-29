@@ -55,6 +55,21 @@ export default function HomePage() {
   const [selectedSectionIdx, setSelectedSectionIdx] = useState(0);
   const [expanded, setExpanded] = useState(false);
 
+  // Lock background scroll & support Escape key when fullscreen reader is open
+  useEffect(() => {
+    if (!expanded) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExpanded(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [expanded]);
+
   const [lbTab, setLbTab] = useState<"book" | "overall">("overall");
   const [bookBoard, setBookBoard] = useState<LeaderboardResponse | null>(null);
   const [overallBoard, setOverallBoard] = useState<LeaderboardResponse | null>(null);
@@ -283,6 +298,169 @@ export default function HomePage() {
   return (
     <AppShell>
       <ConfettiBurst trigger={showConfetti} />
+
+      {/* Fullscreen Zoom Reader (Laptop & Phone) */}
+      <AnimatePresence>
+        {expanded && selectedBook && (
+          <motion.div
+            key="fullscreen-reader"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Fullscreen reader: ${selectedBook.title}`}
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className={`fixed inset-0 z-50 flex h-[100svh] w-screen flex-col p-3 sm:p-5 ${
+              darkMode ? "bg-[#09090B] text-zinc-100" : "bg-[#FAFAFB] text-zinc-900"
+            }`}
+          >
+            {/* Top Toolbar */}
+            <div
+              className={`mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 sm:px-5 ${
+                darkMode ? "border-zinc-800 bg-[#111115]" : "border-zinc-200 bg-white"
+              }`}
+            >
+              <div className="min-w-0">
+                <h2 className="font-display truncate text-sm font-semibold sm:text-base">
+                  {selectedBook.title}
+                </h2>
+                <p className={`truncate text-[11px] ${mutedText}`}>
+                  by {selectedBook.author} — Section {selectedSectionIdx + 1} of {sections.length}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <select
+                  aria-label="Jump to section"
+                  value={selectedSectionIdx}
+                  onChange={(e) => {
+                    const nextIdx = Number(e.target.value);
+                    setSelectedSectionIdx(nextIdx);
+                    const nextSec = sections[nextIdx];
+                    if (selectedBook && nextSec) {
+                      markSectionViewed(selectedBook.book_id, nextSec.section_id);
+                    }
+                  }}
+                  className={`max-w-[140px] rounded-lg border px-2 py-1 text-xs font-medium outline-none sm:max-w-[200px] ${
+                    darkMode ? "border-zinc-700 bg-zinc-900 text-zinc-100" : "border-zinc-200 bg-zinc-50 text-zinc-800"
+                  }`}
+                >
+                  {sections.map((s, idx) => (
+                    <option key={s.section_id} value={idx}>
+                      {s.title}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="flex items-center gap-0.5 rounded-lg border border-zinc-200/80 p-0.5 dark:border-zinc-700">
+                  <button type="button" onClick={() => setFontScale(Math.max(12, fontScale - 1))} aria-label="Decrease font size" className="rounded px-1.5 py-0.5 text-[11px] font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800">A-</button>
+                  <button type="button" onClick={() => setFontScale(Math.min(22, fontScale + 1))} aria-label="Increase font size" className="rounded px-1.5 py-0.5 text-[11px] font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800">A+</button>
+                  <button type="button" onClick={() => setDarkMode(!darkMode)} aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"} className="inline-flex items-center justify-center rounded p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                    {darkMode ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5 text-zinc-600" />}
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setExpanded(false)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                    darkMode
+                      ? "border-zinc-700 bg-zinc-800 text-zinc-100 hover:bg-zinc-700"
+                      : "border-zinc-200 bg-zinc-100 text-zinc-900 hover:bg-zinc-200"
+                  }`}
+                >
+                  <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Exit</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Fullscreen Page Curl Body */}
+            <div className="mx-auto flex w-full max-w-6xl flex-1 min-h-0 flex-col">
+              <BookPageCurl
+                bookId={selectedBook.book_id}
+                bookTitle={selectedBook.title}
+                sections={sections}
+                activeIndex={selectedSectionIdx}
+                onPageChange={(nextIdx) => {
+                  setSelectedSectionIdx(nextIdx);
+                  const nextSec = sections[nextIdx];
+                  if (selectedBook && nextSec) {
+                    markSectionViewed(selectedBook.book_id, nextSec.section_id);
+                  }
+                }}
+                fontScale={Math.max(15, fontScale)}
+                darkMode={darkMode}
+                expanded
+                fullscreen
+                username={profile.username}
+              />
+            </div>
+
+            {/* Bottom Controls */}
+            <div
+              className={`mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 ${
+                darkMode ? "border-zinc-800 bg-[#111115]" : "border-zinc-200 bg-white"
+              }`}
+            >
+              <div className="min-w-[140px] flex-1">
+                <div className={`mb-1 flex justify-between text-[11px] font-medium tabular-nums ${mutedText}`}>
+                  <span>pp. {pageStart}–{pageEnd} of {pageTotal}</span>
+                  <span>{sectionProgressPct}%</span>
+                </div>
+                <ProgressBar value={sectionProgressPct} darkMode={darkMode} />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isFirstSection}
+                  onClick={() => setSelectedSectionIdx((i) => Math.max(0, i - 1))}
+                  className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition disabled:opacity-40 ${
+                    darkMode
+                      ? "border-zinc-700 bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
+                      : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100"
+                  }`}
+                >
+                  Previous
+                </button>
+                {isFinalSection ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExpanded(false);
+                      setWorkspaceTab("Active Recall");
+                      if (!recallSession) handleGenerateRecall();
+                    }}
+                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                  >
+                    Test Recall
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (selectedBook && currentSection) {
+                        markSectionViewed(selectedBook.book_id, currentSection.section_id);
+                      }
+                      const nextIdx = Math.min(sections.length - 1, selectedSectionIdx + 1);
+                      setSelectedSectionIdx(nextIdx);
+                      const nextSec = sections[nextIdx];
+                      if (selectedBook && nextSec) {
+                        markSectionViewed(selectedBook.book_id, nextSec.section_id);
+                      }
+                    }}
+                    className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
+                  >
+                    Next Section
+                  </button>
+                )}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <div className="space-y-4">
         {/* Main 2-Column Grid (~65% left / ~35% right) */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[65%_minmax(0,1fr)]">
@@ -308,6 +486,7 @@ export default function HomePage() {
                     type="button"
                     onClick={() => {
                       setWorkspaceTab("Read");
+                      setExpanded(true);
                       if (selectedBook && currentSection) {
                         markSectionViewed(selectedBook.book_id, currentSection.section_id);
                       }
@@ -374,7 +553,7 @@ export default function HomePage() {
                   <div className="flex flex-col gap-4 sm:flex-row">
                     <div className="flex w-32 shrink-0 flex-col items-center gap-2">
                       <div className={`relative flex h-40 w-32 flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br p-3 text-white shadow-md ${selectedBook.coverGradient}`}>
-                        {["meditations", "the-art-of-war", "the-prince", "siddhartha", "as-a-man-thinketh"].includes(selectedBook.book_id) && (
+                        {["meditations", "the-art-of-war", "the-prince", "siddhartha", "as-a-man-thinketh"].includes(selectedBook.book_id) ? (
                           <>
                             <img
                               src={`/covers/${selectedBook.book_id}.png`}
@@ -382,12 +561,13 @@ export default function HomePage() {
                               decoding="async"
                               className="absolute inset-0 h-full w-full object-cover"
                             />
-                            <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-black/35" />
+                            <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/15" />
                           </>
+                        ) : (
+                          <span className="relative z-10 text-[9px] font-bold uppercase tracking-widest text-white/90">
+                            Classic
+                          </span>
                         )}
-                        <span className="relative z-10 text-[9px] font-bold uppercase tracking-widest text-white/90">
-                          Classic
-                        </span>
                         <div className="relative z-10 text-xs font-extrabold leading-snug drop-shadow">
                           {selectedBook.title}
                         </div>

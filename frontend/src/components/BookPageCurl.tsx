@@ -12,6 +12,7 @@ interface BookPageCurlProps {
   fontScale: number;
   darkMode: boolean;
   expanded: boolean;
+  fullscreen?: boolean;
   username: string;
 }
 
@@ -24,6 +25,7 @@ export function BookPageCurl({
   fontScale,
   darkMode,
   expanded,
+  fullscreen = false,
   username,
 }: BookPageCurlProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -99,14 +101,20 @@ export function BookPageCurl({
       const pages = containerRef.current.querySelectorAll<HTMLElement>(".sm-curl-page");
       if (pages.length === 0) return;
 
+      const targetHeight = fullscreen
+        ? Math.max(420, Math.min(760, window.innerHeight - 190))
+        : expanded
+        ? 440
+        : 340;
+
       const pageFlip = new PageFlip(containerRef.current, {
-        width: 560,
-        height: expanded ? 420 : 320,
+        width: fullscreen ? 640 : 560,
+        height: targetHeight,
         size: "stretch",
-        minWidth: 240,
-        maxWidth: 960,
-        minHeight: expanded ? 320 : 240,
-        maxHeight: expanded ? 560 : 420,
+        minWidth: 260,
+        maxWidth: fullscreen ? 1100 : 960,
+        minHeight: fullscreen ? 360 : expanded ? 340 : 260,
+        maxHeight: fullscreen ? 820 : expanded ? 580 : 440,
         drawShadow: true,
         maxShadowOpacity: darkMode ? 0.45 : 0.25,
         flippingTime: 650,
@@ -138,7 +146,7 @@ export function BookPageCurl({
       flipRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookId, sections.length, reducedMotion, expanded, darkMode]);
+  }, [bookId, sections.length, reducedMotion, expanded, fullscreen, darkMode]);
 
   // Sync external navigation (Next/Previous buttons or dropdown) into the page curl
   useEffect(() => {
@@ -179,9 +187,17 @@ export function BookPageCurl({
   }
 
   return (
-    <div className="space-y-1.5">
-      <div className="relative w-full overflow-hidden rounded-xl border border-zinc-200/70 dark:border-zinc-800/80">
-        <div ref={containerRef} key={`${bookId}-${expanded ? "exp" : "std"}-${darkMode ? "d" : "l"}`} className="w-full">
+    <div className={fullscreen ? "flex h-full min-h-0 flex-col gap-1.5" : "space-y-1.5"}>
+      <div
+        className={`relative w-full overflow-hidden rounded-xl border border-zinc-200/70 dark:border-zinc-800/80 ${
+          fullscreen ? "flex-1 min-h-0" : ""
+        }`}
+      >
+        <div
+          ref={containerRef}
+          key={`${bookId}-${fullscreen ? "fs" : expanded ? "exp" : "std"}-${darkMode ? "d" : "l"}`}
+          className="h-full w-full"
+        >
           {sections.map((sec, idx) => {
             const body = texts[sec.section_id] || sec.text;
             return (
@@ -216,9 +232,14 @@ export function BookPageCurl({
           })}
         </div>
       </div>
-      <p className={`text-right text-[10px] ${darkMode ? "text-zinc-500" : "text-zinc-400"}`}>
-        Drag or click a page corner to curl
-      </p>
+      <div
+        className={`flex items-center justify-between text-[10px] ${
+          darkMode ? "text-zinc-500" : "text-zinc-400"
+        }`}
+      >
+        <span>{fullscreen ? "Press Esc or click Exit to close" : ""}</span>
+        <span>Drag or click a page corner to curl</span>
+      </div>
     </div>
   );
 }
