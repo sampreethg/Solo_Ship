@@ -278,3 +278,22 @@ def test_demo_judge_login_idempotent_and_safe() -> None:
     me = client.get("/api/auth/me")
     assert me.status_code == 200
     assert me.json()["username"] == "hackathon_judge"
+
+
+def test_dictionary_define_endpoint_auth_and_validation() -> None:
+    anon = TestClient(app)
+    unauth = anon.post("/api/dictionary/define", json={"word": "virtue"})
+    assert unauth.status_code == 401
+
+    client = TestClient(app)
+    login = client.post("/api/auth/demo")
+    assert login.status_code == 200
+
+    res = client.post(
+        "/api/dictionary/define",
+        json={"word": "  ", "context": "Test sentence.", "target_language": "en-IN"},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["found"] is False
+    assert "meaning" in body

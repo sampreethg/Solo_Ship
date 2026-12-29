@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { api, BookSection } from "@/lib/api";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { api, BookSection, SupportedLanguage, WordDefineResult } from "@/lib/api";
+import { WordMeaningPopover } from "./WordMeaningPopover";
 
 interface BookPageCurlProps {
   bookId: string;
@@ -14,6 +15,25 @@ interface BookPageCurlProps {
   expanded: boolean;
   fullscreen?: boolean;
   username: string;
+  targetLanguage?: SupportedLanguage;
+}
+
+function normalizeSelectedPhrase(raw: string): string {
+  const cleaned = (raw || "").replace(/\s+/g, " ").trim();
+  if (!cleaned) return "";
+  const words = cleaned.split(" ").filter(Boolean);
+  if (words.length > 4) return "";
+  return cleaned.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, "");
+}
+
+function getSentenceContext(fullText: string, phrase: string): string {
+  if (!fullText || !phrase) return fullText.slice(0, 320);
+  const idx = fullText.toLowerCase().indexOf(phrase.toLowerCase());
+  if (idx === -1) return fullText.slice(0, 320);
+  const start = Math.max(0, fullText.lastIndexOf(".", idx) + 1);
+  const nextPeriod = fullText.indexOf(".", idx + phrase.length);
+  const end = nextPeriod === -1 ? Math.min(fullText.length, idx + 220) : nextPeriod + 1;
+  return fullText.slice(start, end).trim().slice(0, 420);
 }
 
 export function BookPageCurl({
@@ -27,6 +47,7 @@ export function BookPageCurl({
   expanded,
   fullscreen = false,
   username,
+  targetLanguage = "en-IN",
 }: BookPageCurlProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const flipRef = useRef<{
@@ -40,6 +61,74 @@ export function BookPageCurl({
 
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [reducedMotion, setReducedMotion] = useState(false);
+
+  // Word meaning lookup state
+  const [lookupOpen, setLookupOpen] = useState(false);
+  const [lookupWord, setLookupWord] = useState("");
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupError, setLookupError] = useState("");
+  const [lookupResult, setLookupResult] = useState<WordDefineResult | null>(null);
+
+  const triggerWordLookup = useCallback(
+    async (rawSelection: string, sectionText: string) => {
+      const phrase = normalizeSelectedPhrase(rawSelection);
+      if (!phrase) return;
+
+      setLookupWord(phrase);
+      setLookupOpen(true);
+      setLookupLoading(true);
+      setLookupError("");
+      setLookupResult(null);
+
+      try {
+        const res = await api.defineWord({
+          word: phrase,
+          context: getSentenceContext(sectionText, phrase),
+          target_language: targetLanguage,
+        });
+        setLookupResult(res);
+      } catch (err) {
+        setLookupError(
+          err instanceof Error ? err.message : "Could not look up this word right now."
+        );
+      } finally {
+        setLookupLoading(false);
+      }
+    },
+    [targetLanguage]
+  );
+
+  const handleCopyWord = useCallback(
+    (sectionText: string) => {
+      const sel = window.getSelection()?.toString() || "";
+      if (sel) {
+        void triggerWordLookup(sel, sectionText);
+      }
+    },
+    [triggerWordLookup]
+  );
+
+  const handleDoubleClickWord = useCallback(
+    (sectionText: string) => {
+      const sel = window.getSelection()?.toString() || "";
+      if (sel) {
+        void triggerWordLookup(sel, sectionText);
+      }
+    },
+    [triggerWordLookup]
+  );
+
+  const handleTouchSelectWord = useCallback(
+    (sectionText: string) => {
+      window.setTimeout(() => {
+        const sel = window.getSelection()?.toString() || "";
+        if (sel) {
+          void triggerWordLookup(sel, sectionText);
+        }
+      }, 90);
+    },
+    [triggerWordLookup]
+  );
 
   // Respect prefers-reduced-motion
   useEffect(() => {
@@ -165,24 +254,42 @@ export function BookPageCurl({
     ? "bg-[#14141A] border-zinc-800/90 text-zinc-200"
     : "bg-white border-zinc-200/90 text-zinc-800";
 
+  const popover = (
+    <WordMeaningPopover
+      open={lookupOpen}
+      word={lookupWord}
+      loading={lookupLoading}
+      error={lookupError}
+      result={lookupResult}
+      darkMode={darkMode}
+      onClose={() => setLookupOpen(false)}
+    />
+  );
+
   if (reducedMotion) {
     const current = sections[activeIndex] || sections[0];
     const body = current ? texts[current.section_id] || current.text : "";
     return (
-      <div className={`relative rounded-xl border p-4 ${pageSurface}`}>
-        <p
-          className={`leading-relaxed ${expanded ? "min-h-[220px]" : "min-h-[140px]"}`}
-          style={{ fontSize: `${fontScale}px` }}
-        >
-          {body || "Loading section…"}
-        </p>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none select-none absolute bottom-2 right-3 text-[10px] font-medium tracking-wider opacity-[0.2]"
-        >
-          ShelfMind — @{username}
+      <>
+        <div className={`relative rounded-xl border p-4 ${pageSurface}`}>
+          <p
+            onCopy={() => handleCopyWord(body)}
+            onDoubleClick={() => handleDoubleClickWord(body)}
+            onTouchEnd={() => handleTouchSelectWord(body)}
+            className={`select-text leading-relaxed ${expanded ? "min-h-[220px]" : "min-h-[140px]"}`}
+            style={{ fontSize: `${fontScale}px` }}
+          >
+            {body || "Loading section…"}
+          </p>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none select-none absolute bottom-2 right-3 text-[10px] font-medium tracking-wider opacity-[0.2]"
+          >
+            ShelfMind — @{username}
+          </div>
         </div>
-      </div>
+        {popover}
+      </>
     );
   }
 
@@ -213,7 +320,11 @@ export function BookPageCurl({
 
                   <div className="flex-1 overflow-y-auto pr-1">
                     <p
-                      className="leading-relaxed"
+                      onCopy={() => handleCopyWord(body)}
+                      onDoubleClick={() => handleDoubleClickWord(body)}
+                      onTouchEnd={() => handleTouchSelectWord(body)}
+                      onContextMenu={() => handleTouchSelectWord(body)}
+                      className="select-text cursor-text leading-relaxed"
                       style={{ fontSize: `${fontScale}px` }}
                     >
                       {body || "Loading section…"}
@@ -233,13 +344,18 @@ export function BookPageCurl({
         </div>
       </div>
       <div
-        className={`flex items-center justify-between text-[10px] ${
+        className={`flex flex-wrap items-center justify-between gap-2 text-[10px] ${
           darkMode ? "text-zinc-500" : "text-zinc-400"
         }`}
       >
-        <span>{fullscreen ? "Press Esc or click Exit to close" : ""}</span>
+        <span>
+          {fullscreen
+            ? "Double-click, copy, or long-press a word for its meaning"
+            : "Copy or double-click a word for its meaning"}
+        </span>
         <span>Drag or click a page corner to curl</span>
       </div>
+      {popover}
     </div>
   );
 }

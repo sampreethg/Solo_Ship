@@ -253,3 +253,21 @@ class LeaderboardResponse(BaseModel):
     entries: List[LeaderboardEntry]
     podium: List[LeaderboardEntry]
     total_readers: int
+
+
+class WordDefineRequest(BaseModel):
+    word: str = Field(..., min_length=1, max_length=80)
+    context: str = Field("", max_length=600)
+    target_language: SupportedLanguage = "en-IN"
+
+
+class WordDefineResponse(BaseModel):
+    word: str
+    part_of_speech: Optional[str] = None
+    meaning: str
+    translated_meaning: Optional[str] = None
+    example: Optional[str] = None
+    synonyms: List[str] = Field(default_factory=list)
+    target_language: SupportedLanguage = "en-IN"
+    source: str = "sarvam-105b"
+    found: bool = True

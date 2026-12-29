@@ -395,6 +395,7 @@ export default function HomePage() {
                 expanded
                 fullscreen
                 username={profile.username}
+                targetLanguage={language}
               />
             </div>
 
@@ -635,6 +636,7 @@ export default function HomePage() {
                         darkMode={darkMode}
                         expanded={expanded}
                         username={profile.username}
+                        targetLanguage={language}
                       />
 
                       <div className="flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100">

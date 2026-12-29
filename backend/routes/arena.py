@@ -26,6 +26,8 @@ from backend.models import (
     SessionCreateRequest,
     SupportedLanguage,
     UserProfile,
+    WordDefineRequest,
+    WordDefineResponse,
 )
 from backend.routes.auth import AuthUser, get_current_user, get_optional_user
 from backend.services.audio_narrator import narrate_section
@@ -726,4 +728,19 @@ async def recall_transcribe(
         filename=filename,
         content_type=content_type or "audio/webm",
         language_code=language_code,
+    )
+
+
+@router.post("/dictionary/define", response_model=WordDefineResponse)
+async def dictionary_define(
+    payload: WordDefineRequest,
+    current_user: AuthUser = Depends(get_current_user),
+) -> WordDefineResponse:
+    """Return a concise, context-aware word meaning (Sarvam 105B with dictionary fallback)."""
+    from backend.services.dictionary import define_word
+
+    return await define_word(
+        raw_word=payload.word,
+        context=payload.context,
+        target_language=payload.target_language,
     )

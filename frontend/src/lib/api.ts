@@ -142,6 +142,18 @@ export interface NarrateResponse {
   message?: string | null;
 }
 
+export interface WordDefineResult {
+  word: string;
+  part_of_speech?: string | null;
+  meaning: string;
+  translated_meaning?: string | null;
+  example?: string | null;
+  synonyms: string[];
+  target_language: SupportedLanguage;
+  source: string;
+  found: boolean;
+}
+
 export interface LeaderboardEntry {
   rank: number;
   username: string;
@@ -283,6 +295,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const _sectionCache = new Map<string, BookSection>();
+const _wordMeaningCache = new Map<string, WordDefineResult>();
 let _booksListCache: { data: BookRecord[]; ts: number } | null = null;
 const _BOOKS_CACHE_TTL_MS = 60_000;
 
@@ -314,6 +327,7 @@ export const api = {
   logout: () => {
     _booksListCache = null;
     _sectionCache.clear();
+    _wordMeaningCache.clear();
     return apiFetch<{ status: string }>("/api/auth/logout", {
       method: "POST",
     });
@@ -354,6 +368,7 @@ export const api = {
   clearClientCaches: () => {
     _booksListCache = null;
     _sectionCache.clear();
+    _wordMeaningCache.clear();
   },
   getProgress: () => apiFetch<ProgressResponse>("/api/progress"),
   ingestBookText: async (payload: {
@@ -429,6 +444,23 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  defineWord: async (payload: {
+    word: string;
+    context?: string;
+    target_language?: SupportedLanguage;
+  }): Promise<WordDefineResult> => {
+    const key = `${payload.word.trim().toLowerCase()}:${payload.target_language || "en-IN"}`;
+    const cached = _wordMeaningCache.get(key);
+    if (cached) return cached;
+    const data = await apiFetch<WordDefineResult>("/api/dictionary/define", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (data.found) {
+      _wordMeaningCache.set(key, data);
+    }
+    return data;
+  },
   getBookLeaderboard: (bookId: string) =>
     apiFetch<LeaderboardResponse>(`/api/leaderboards/book/${encodeURIComponent(bookId)}`),
   getOverallLeaderboard: () =>
