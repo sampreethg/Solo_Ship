@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import { Award, Crown, Medal } from "lucide-react";
 import { LeaderboardEntry, LeaderboardResponse } from "@/lib/api";
@@ -14,8 +16,26 @@ interface Props {
   darkMode?: boolean;
 }
 
+const AVATAR_TONES = [
+  "bg-indigo-600 text-white",
+  "bg-emerald-600 text-white",
+  "bg-amber-600 text-white",
+  "bg-sky-600 text-white",
+  "bg-rose-600 text-white",
+  "bg-violet-600 text-white",
+];
+
 function getInitials(username: string): string {
   return username.replace(/^@/, "").slice(0, 2).toUpperCase() || "--";
+}
+
+function getAvatarTone(username: string): string {
+  const clean = username.replace(/^@/, "").toLowerCase();
+  let hash = 0;
+  for (let i = 0; i < clean.length; i += 1) {
+    hash = (hash * 31 + clean.charCodeAt(i)) >>> 0;
+  }
+  return AVATAR_TONES[hash % AVATAR_TONES.length];
 }
 
 export function LeaderboardPanel({
@@ -26,14 +46,17 @@ export function LeaderboardPanel({
   currentUsername,
   darkMode = false,
 }: Props) {
+  const pathname = usePathname();
+  const isOnLeaderboardsPage = pathname === "/leaderboards";
+
   const active = tab === "overall" ? overallBoard : bookBoard;
   const podium = (active?.podium || []).filter((e) => e.score > 0);
   const entries = active?.entries || [];
   const hasRankedLeaders = podium.length > 0;
 
-  const first = podium.find((e) => e.rank === 1);
-  const second = podium.find((e) => e.rank === 2);
-  const third = podium.find((e) => e.rank === 3);
+  const first = podium[0];
+  const second = podium[1];
+  const third = podium[2];
 
   const cardBg = darkMode
     ? "bg-[#111115] border-zinc-800/80 text-zinc-100"
@@ -47,17 +70,18 @@ export function LeaderboardPanel({
     <div className="space-y-4">
       {/* Podium Card */}
       <div className={`rounded-2xl border p-5 ${cardBg}`}>
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex items-center justify-between gap-2">
           <h3 className="font-display text-sm font-semibold tracking-tight">
             Top 3 - {tab === "overall" ? "Overall Ranking" : "Book Ranking"}
           </h3>
-          <button
-            type="button"
-            onClick={() => onTabChange("overall")}
-            className="text-xs font-medium text-indigo-600 transition hover:text-indigo-500 dark:text-indigo-400"
-          >
-            View All
-          </button>
+          {!isOnLeaderboardsPage && (
+            <Link
+              href="/leaderboards"
+              className="whitespace-nowrap text-xs font-medium text-indigo-600 transition hover:text-indigo-500 dark:text-indigo-400"
+            >
+              Full Board
+            </Link>
+          )}
         </div>
 
         <div className="grid grid-cols-3 items-end gap-2.5 pt-1">
@@ -75,17 +99,19 @@ export function LeaderboardPanel({
 
       {/* Leaderboard Table Card */}
       <div className={`rounded-2xl border p-5 ${cardBg}`}>
-        <div className="mb-3.5 flex items-center justify-between">
+        <div className="mb-3.5 flex items-center justify-between gap-2">
           <h3 className="font-display text-sm font-semibold tracking-tight">
             Leaderboards
           </h3>
-          <button
-            type="button"
-            onClick={() => onTabChange(tab === "overall" ? "book" : "overall")}
-            className="text-xs font-medium text-indigo-600 transition hover:text-indigo-500 dark:text-indigo-400"
+          <span
+            className={`rounded-full border px-2 py-0.5 text-[10px] font-medium tabular-nums ${
+              darkMode
+                ? "border-zinc-800 bg-zinc-950 text-zinc-400"
+                : "border-zinc-200 bg-zinc-50 text-zinc-500"
+            }`}
           >
-            Switch
-          </button>
+            {entries.length} {entries.length === 1 ? "reader" : "readers"}
+          </span>
         </div>
 
         {/* Sliding Segmented Per Book / Overall Toggle */}
@@ -134,6 +160,7 @@ export function LeaderboardPanel({
             <tbody className={`divide-y ${darkMode ? "divide-zinc-800/80" : "divide-zinc-100"}`}>
               {entries.map((entry, idx) => {
                 const isMe = currentUsername && entry.username === currentUsername;
+                const isScored = entry.score > 0;
                 return (
                   <motion.tr
                     key={entry.username}
@@ -151,20 +178,37 @@ export function LeaderboardPanel({
                     }`}
                   >
                     <td className={`px-2.5 py-2.5 font-medium tabular-nums ${mutedText}`}>
-                      {entry.score > 0 ? entry.rank : "—"}
+                      {isScored ? entry.rank : "—"}
                     </td>
                     <td className="px-2.5 py-2.5">
-                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-[10px] font-semibold text-white dark:bg-indigo-600">
+                      <span
+                        className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold ${getAvatarTone(entry.username)}`}
+                      >
                         {getInitials(entry.username)}
                       </span>
                     </td>
                     <td className="px-2.5 py-2.5 font-medium">
-                      <span className="truncate">@{entry.username}</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate">@{entry.username}</span>
+                        {isMe && (
+                          <span className="shrink-0 rounded-full bg-indigo-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-indigo-600 dark:text-indigo-300">
+                            You
+                          </span>
+                        )}
+                      </div>
                     </td>
-                    <td className="px-2.5 py-2.5 text-right tabular-nums">
+                    <td className={`px-2.5 py-2.5 text-right tabular-nums ${isScored ? "" : mutedText}`}>
                       {entry.recall_accuracy}%
                     </td>
-                    <td className="px-2.5 py-2.5 text-right font-semibold tabular-nums text-indigo-600 dark:text-indigo-400">
+                    <td
+                      className={`px-2.5 py-2.5 text-right font-semibold tabular-nums ${
+                        isScored
+                          ? "text-indigo-600 dark:text-indigo-300"
+                          : darkMode
+                          ? "text-zinc-500"
+                          : "text-zinc-400"
+                      }`}
+                    >
                       {entry.score}
                     </td>
                   </motion.tr>
@@ -197,15 +241,21 @@ function PodiumCard({
   darkMode: boolean;
 }) {
   const isFirst = place === 1;
+  const isEmpty = !entry;
+
   const wrap = isFirst
     ? darkMode
-      ? "border-amber-500/40 bg-amber-500/10 py-4 shadow-[0_8px_24px_-10px_rgba(245,158,11,0.35)]"
-      : "border-amber-200 bg-amber-50/80 py-4 shadow-[0_8px_22px_-12px_rgba(217,119,6,0.28)]"
+      ? "border-amber-500/40 bg-amber-500/10 py-4 shadow-[0_8px_24px_-12px_rgba(245,158,11,0.3)]"
+      : "border-amber-200 bg-amber-50/80 py-4 shadow-[0_8px_20px_-12px_rgba(217,119,6,0.24)]"
     : darkMode
-    ? "border-zinc-800 bg-zinc-950/60 py-2.5"
-    : "border-zinc-200/80 bg-zinc-50 py-2.5";
+    ? "border-zinc-800 bg-zinc-950/60 py-3"
+    : "border-zinc-200/80 bg-zinc-50 py-3";
 
-  const avatar = isFirst
+  const avatar = isEmpty
+    ? darkMode
+      ? "border border-dashed border-zinc-700 bg-transparent text-zinc-500"
+      : "border border-dashed border-zinc-300 bg-transparent text-zinc-400"
+    : isFirst
     ? "bg-amber-400 text-amber-950"
     : place === 2
     ? darkMode
@@ -233,19 +283,27 @@ function PodiumCard({
         )}
       </div>
       <div
-        className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold ${avatar}`}
+        className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${avatar}`}
       >
-        {entry ? getInitials(entry.username) : "--"}
+        {entry ? getInitials(entry.username) : `#${place}`}
       </div>
-      <p className="mt-1.5 w-full truncate text-[11px] font-semibold">
+      <p className="mt-2 w-full truncate text-[11px] font-semibold">
         {entry ? `@${entry.username}` : "Open"}
       </p>
-      <p className={`text-[10px] tabular-nums ${darkMode ? "text-zinc-400" : "text-zinc-500"}`}>
-        {entry ? `${entry.recall_accuracy}% acc` : "—"}
-      </p>
-      <p className="mt-0.5 text-xs font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
-        {entry ? `${entry.score} pts` : "—"}
-      </p>
+      {entry ? (
+        <>
+          <p className={`text-[10px] tabular-nums ${darkMode ? "text-zinc-400" : "text-zinc-500"}`}>
+            {entry.recall_accuracy}% acc
+          </p>
+          <p className="mt-0.5 text-xs font-bold tabular-nums text-indigo-600 dark:text-indigo-300">
+            {entry.score} pts
+          </p>
+        </>
+      ) : (
+        <p className={`mt-0.5 text-[10px] ${darkMode ? "text-zinc-500" : "text-zinc-400"}`}>
+          No score yet
+        </p>
+      )}
     </motion.div>
   );
 }
