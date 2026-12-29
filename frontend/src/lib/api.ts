@@ -31,17 +31,17 @@ export interface SarvamLanguageOption {
 }
 
 export const SARVAM_LANGUAGES: SarvamLanguageOption[] = [
-  { code: "en-IN", dbCode: "en", label: "English (en-IN)" },
-  { code: "hi-IN", dbCode: "hi", label: "Hindi (hi-IN)" },
-  { code: "bn-IN", dbCode: "bn", label: "Bengali (bn-IN)" },
-  { code: "ta-IN", dbCode: "ta", label: "Tamil (ta-IN)" },
-  { code: "te-IN", dbCode: "te", label: "Telugu (te-IN)" },
-  { code: "kn-IN", dbCode: "kn", label: "Kannada (kn-IN)" },
-  { code: "ml-IN", dbCode: "ml", label: "Malayalam (ml-IN)" },
-  { code: "mr-IN", dbCode: "mr", label: "Marathi (mr-IN)" },
-  { code: "gu-IN", dbCode: "gu", label: "Gujarati (gu-IN)" },
-  { code: "pa-IN", dbCode: "pa", label: "Punjabi (pa-IN)" },
-  { code: "od-IN", dbCode: "od", label: "Odia (od-IN)" },
+  { code: "en-IN", dbCode: "en", label: "English" },
+  { code: "hi-IN", dbCode: "hi", label: "Hindi" },
+  { code: "bn-IN", dbCode: "bn", label: "Bengali" },
+  { code: "ta-IN", dbCode: "ta", label: "Tamil" },
+  { code: "te-IN", dbCode: "te", label: "Telugu" },
+  { code: "kn-IN", dbCode: "kn", label: "Kannada" },
+  { code: "ml-IN", dbCode: "ml", label: "Malayalam" },
+  { code: "mr-IN", dbCode: "mr", label: "Marathi" },
+  { code: "gu-IN", dbCode: "gu", label: "Gujarati" },
+  { code: "pa-IN", dbCode: "pa", label: "Punjabi" },
+  { code: "od-IN", dbCode: "od", label: "Odia" },
 ];
 export type RecallDifficulty = "easy" | "medium" | "hard";
 
