@@ -71,7 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ],
         },
         {
-          duration: 520,
+          duration: 1200,
           easing: "cubic-bezier(0.22, 1, 0.36, 1)",
           pseudoElement: "::view-transition-new(root)",
         }
