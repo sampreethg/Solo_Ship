@@ -2,7 +2,6 @@
 
 import React from "react";
 import { motion } from "framer-motion";
-import { ArrowRight } from "lucide-react";
 import { LibraryBook } from "./AppProvider";
 import { ProgressBar } from "./ProgressBar";
 
@@ -107,7 +106,6 @@ export function BookCard({
           }`}
         >
           <span>{book.status === "Completed" ? "Review Book" : "Continue Reading"}</span>
-          <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
         </button>
       </div>
     </motion.div>

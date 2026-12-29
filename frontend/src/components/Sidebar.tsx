@@ -50,7 +50,7 @@ export function Sidebar({
                 ShelfMind
               </div>
               <div className="mt-1 text-[10px] tracking-wide text-zinc-400">
-                Read · Recall · Rise
+                Read, Recall, Rise
               </div>
             </div>
           </Link>

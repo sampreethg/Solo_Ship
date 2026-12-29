@@ -12,7 +12,7 @@ import {
   EyeOff,
   KeyRound,
   ShieldCheck,
-  Sparkles,
+  UserCheck,
 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { ShelfMindLogo } from "@/components/ShelfMindLogo";
@@ -186,7 +186,7 @@ function LoginPageContent() {
                 ShelfMind
               </h1>
               <p className="text-[11px] text-zinc-400">
-                Read · Recall · Rise · Zero PII
+                Read, Recall, Rise — Zero PII
               </p>
             </div>
           </Link>
@@ -421,11 +421,11 @@ function LoginPageContent() {
               disabled={loading}
               className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-400/35 bg-indigo-500/10 py-2.5 text-xs font-semibold text-indigo-200 transition hover:border-indigo-400/60 hover:bg-indigo-500/20 disabled:opacity-50"
             >
-              <Sparkles className="h-3.5 w-3.5 text-indigo-300" aria-hidden="true" />
+              <UserCheck className="h-3.5 w-3.5 text-indigo-300" aria-hidden="true" />
               <span>Try as Hackathon Judge</span>
             </motion.button>
             <p className="mt-1.5 text-center text-[10px] text-zinc-500">
-              One-click demo account (@hackathon_judge) · No signup required
+              One-click demo account (@hackathon_judge) — No signup required
             </p>
 
             <div className="mt-5 flex items-center justify-between text-[11px] text-zinc-400">
@@ -435,7 +435,7 @@ function LoginPageContent() {
               >
                 <ArrowLeft className="h-3 w-3" /> Back to Home
               </Link>
-              <span>No email · No phone</span>
+              <span>No email, no phone</span>
             </div>
           </>
         )}

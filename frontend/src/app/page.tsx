@@ -5,7 +5,6 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
-  ArrowRight,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -313,10 +312,9 @@ export default function HomePage() {
                         markSectionViewed(selectedBook.book_id, currentSection.section_id);
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-5 py-2.5 text-xs font-semibold text-white shadow-[0_6px_18px_-4px_rgba(99,102,241,0.55)] transition hover:bg-indigo-400"
+                    className="inline-flex items-center rounded-xl bg-indigo-500 px-5 py-2.5 text-xs font-semibold text-white shadow-[0_6px_18px_-4px_rgba(99,102,241,0.55)] transition hover:bg-indigo-400"
                   >
                     <span>Start Reading</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                   <span className="font-serif text-lg italic tracking-wide text-white/90">
                     ShelfMind
@@ -502,8 +500,8 @@ export default function HomePage() {
                           }}
                           className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500"
                         >
-                          Test Recall on This Section →
-                        </button>
+                        Test Recall on This Section
+                      </button>
                       ) : (
                         <button
                           type="button"
@@ -520,8 +518,8 @@ export default function HomePage() {
                           }}
                           className="rounded-xl bg-[#352972] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#251C54]"
                         >
-                          Next Section →
-                        </button>
+                        Next Section
+                      </button>
                       )}
                     </div>
                   </div>

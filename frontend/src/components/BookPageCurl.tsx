@@ -155,7 +155,7 @@ export function BookPageCurl({
 
   const pageSurface = darkMode
     ? "bg-[#14141A] border-zinc-800/90 text-zinc-200"
-    : "bg-[#FFFCF7] border-zinc-200/90 text-zinc-800";
+    : "bg-white border-zinc-200/90 text-zinc-800";
 
   if (reducedMotion) {
     const current = sections[activeIndex] || sections[0];
@@ -172,7 +172,7 @@ export function BookPageCurl({
           aria-hidden="true"
           className="pointer-events-none select-none absolute bottom-2 right-3 text-[10px] font-medium tracking-wider opacity-[0.2]"
         >
-          ShelfMind · @{username}
+          ShelfMind — @{username}
         </div>
       </div>
     );
@@ -205,9 +205,9 @@ export function BookPageCurl({
                   </div>
 
                   <div className="mt-2 flex items-center justify-between text-[10px] font-medium opacity-40">
-                    <span className="select-none">ShelfMind · @{username}</span>
+                    <span className="select-none">ShelfMind — @{username}</span>
                     <span className="tabular-nums">
-                      p. {sec.page_start}–{sec.page_end} · {idx + 1}/{sections.length}
+                      p. {sec.page_start}–{sec.page_end} ({idx + 1}/{sections.length})
                     </span>
                   </div>
                 </div>

@@ -4,15 +4,13 @@ import React from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
-  ArrowRight,
   BookOpen,
   ChevronDown,
   FileUp,
+  GraduationCap,
   Headphones,
   Lock,
   Scale,
-  ShieldCheck,
-  Sparkles,
   Trophy,
   Users,
 } from "lucide-react";
@@ -29,7 +27,7 @@ const AUDIENCE_BENTO = [
     span: "lg:col-span-7",
   },
   {
-    icon: Sparkles,
+    icon: GraduationCap,
     tag: "Retention",
     title: "Students & Self-Learners",
     desc: "Move past passive highlighting. Test comprehension with citation-backed active recall.",
@@ -53,25 +51,19 @@ const AUDIENCE_BENTO = [
 
 const JOURNEY_STEPS = [
   {
-    num: "01",
     phase: "Read",
     title: "Focus on one section at a time",
     desc: "Open public-domain classics or extract chapters from any PDF with Sarvam Document AI. Clean typography, adjustable scale, zero clutter.",
-    accent: "from-zinc-100/15 to-transparent",
   },
   {
-    num: "02",
     phase: "Recall",
     title: "Prove what you actually retained",
     desc: "Sarvam 105B generates grounded questions straight from the passage you just finished, graded with source citations and Prism calibration.",
-    accent: "from-indigo-500/20 to-transparent",
   },
   {
-    num: "03",
     phase: "Rise",
     title: "Compete fairly with depth, not volume",
-    desc: "Scale-aware scoring rewards strong recall quality across both short essays and long classics — on Per-Book, Overall, and Room leaderboards.",
-    accent: "from-indigo-400/25 to-transparent",
+    desc: "Scale-aware scoring rewards strong recall quality across both short essays and long classics on Per-Book, Overall, and Room leaderboards.",
   },
 ];
 
@@ -129,14 +121,6 @@ export function PublicHome() {
         className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-[#070709]/80 via-[#09090B]/70 to-[#070709]/92"
       />
 
-      {/* Subtle ambient drifting glow */}
-      <motion.div
-        aria-hidden="true"
-        animate={{ x: [0, 40, 0], y: [0, -24, 0], opacity: [0.16, 0.28, 0.16] }}
-        transition={{ duration: 14, repeat: Infinity, ease: "easeInOut" }}
-        className="pointer-events-none fixed -top-32 left-1/2 z-0 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-indigo-600 blur-[120px]"
-      />
-
       <FloatingParticles className="fixed inset-0 z-0 opacity-60" />
 
       {/* Minimal Floating Header */}
@@ -154,7 +138,7 @@ export function PublicHome() {
                 ShelfMind
               </span>
               <span className="hidden text-[11px] tracking-wide text-zinc-500 sm:inline">
-                Read · Recall · Rise
+                Read, Recall, Rise
               </span>
             </div>
           </Link>
@@ -169,10 +153,9 @@ export function PublicHome() {
             <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
               <Link
                 href="/login?mode=register"
-                className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200 sm:gap-1.5 sm:px-3.5"
+                className="inline-flex items-center rounded-lg bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-zinc-200"
               >
                 <span className="whitespace-nowrap">Create account</span>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
               </Link>
             </motion.div>
           </div>
@@ -183,20 +166,10 @@ export function PublicHome() {
         {/* HERO */}
         <section className="flex min-h-[calc(100svh-64px)] flex-col justify-center py-12 sm:py-16 lg:py-20">
           <div className="max-w-4xl">
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45 }}
-              className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-3 py-1 text-[10px] font-medium text-zinc-300 backdrop-blur-md sm:mb-6 sm:px-3.5 sm:text-[11px]"
-            >
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
-              <span>Anonymous reading arena · Powered by Sarvam AI</span>
-            </motion.div>
-
             <motion.h1
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ delay: 0.06, duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
               className="font-display text-[clamp(2.15rem,5.2vw,4.75rem)] font-semibold leading-[1.05] tracking-[-0.03em] text-white"
             >
               Read more books.
@@ -209,27 +182,26 @@ export function PublicHome() {
             <motion.p
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.22, duration: 0.55 }}
+              transition={{ delay: 0.18, duration: 0.55 }}
               className="mt-5 max-w-xl text-[clamp(0.95rem,1.25vw,1.125rem)] leading-relaxed text-zinc-300/90 sm:mt-6"
             >
-              A quiet, focused reading workspace with multilingual narration,
-              citation-backed recall checks, and private rooms built to reward
-              real understanding.
+              A focused reading workspace with multilingual narration,
+              citation-backed recall checks, and private rooms built for
+              lasting understanding.
             </motion.p>
 
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.34, duration: 0.5 }}
+              transition={{ delay: 0.3, duration: 0.5 }}
               className="mt-7 flex flex-col gap-3 sm:mt-9 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5"
             >
               <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
                 <Link
                   href="/login?mode=register"
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 px-6 py-3.5 text-sm font-semibold text-white shadow-[0_0_32px_rgba(99,102,241,0.35)] transition hover:bg-indigo-400 sm:w-auto"
+                  className="inline-flex w-full items-center justify-center rounded-xl bg-indigo-500 px-6 py-3.5 text-sm font-semibold text-white shadow-[0_10px_28px_-10px_rgba(99,102,241,0.45)] transition hover:bg-indigo-400 sm:w-auto"
                 >
                   Start reading free
-                  <ArrowRight className="h-4 w-4" />
                 </Link>
               </motion.div>
               <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} className="w-full sm:w-auto">
@@ -254,20 +226,12 @@ export function PublicHome() {
             transition={{ duration: 0.45 }}
             className="mb-8 max-w-xl sm:mb-10"
           >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-400">
-              How it works
-            </p>
-            <h2 className="font-display mt-2 text-[clamp(1.6rem,3vw,2.5rem)] font-semibold tracking-tight text-white">
-              Read. Recall. Rise.
+            <h2 className="font-display text-[clamp(1.6rem,3vw,2.5rem)] font-semibold tracking-tight text-white">
+              Read, Recall, Rise.
             </h2>
           </motion.div>
 
-          <div className="relative grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {/* Subtle connecting rail on desktop */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute left-10 right-10 top-12 hidden h-px bg-gradient-to-r from-white/10 via-indigo-400/40 to-white/10 lg:block"
-            />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {JOURNEY_STEPS.map((item, i) => (
               <motion.div
                 key={item.phase}
@@ -276,22 +240,13 @@ export function PublicHome() {
                 viewport={{ once: true, amount: 0.25 }}
                 transition={{ delay: i * 0.1, duration: 0.45 }}
                 whileHover={{ y: -4 }}
-                className="group relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0B0B10]/70 p-6 backdrop-blur-xl transition-colors hover:border-indigo-400/40"
+                className="flex h-full flex-col justify-between rounded-2xl border border-white/[0.1] bg-[#0B0B10]/70 p-6 backdrop-blur-xl transition-colors hover:border-indigo-400/40"
               >
-                <div
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b ${item.accent}`}
-                />
-                <div className="relative">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex h-8 items-center rounded-full border border-white/15 bg-black/50 px-3 text-[11px] font-semibold tabular-nums text-zinc-200">
-                      {item.num}
-                    </span>
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-indigo-300">
-                      {item.phase}
-                    </span>
-                  </div>
-                  <h3 className="font-display mt-6 text-lg font-semibold tracking-tight text-white">
+                <div>
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-indigo-300">
+                    {item.phase}
+                  </span>
+                  <h3 className="font-display mt-4 text-lg font-semibold tracking-tight text-white">
                     {item.title}
                   </h3>
                   <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">
@@ -312,10 +267,7 @@ export function PublicHome() {
             transition={{ duration: 0.45 }}
             className="mb-8 max-w-xl sm:mb-10"
           >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-400">
-              Built for
-            </p>
-            <h2 className="font-display mt-2 text-[clamp(1.6rem,3vw,2.5rem)] font-semibold tracking-tight text-white">
+            <h2 className="font-display text-[clamp(1.6rem,3vw,2.5rem)] font-semibold tracking-tight text-white">
               Designed for readers who want ideas to stick
             </h2>
           </motion.div>
@@ -362,10 +314,7 @@ export function PublicHome() {
             transition={{ duration: 0.45 }}
             className="mb-8 max-w-xl sm:mb-10"
           >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-400">
-              Platform
-            </p>
-            <h2 className="font-display mt-2 text-[clamp(1.6rem,3vw,2.5rem)] font-semibold tracking-tight text-white">
+            <h2 className="font-display text-[clamp(1.6rem,3vw,2.5rem)] font-semibold tracking-tight text-white">
               Thoughtful AI under the hood
             </h2>
           </motion.div>
@@ -414,10 +363,7 @@ export function PublicHome() {
             transition={{ duration: 0.45 }}
             className="mb-8 max-w-2xl sm:mb-10"
           >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-400">
-              Included library
-            </p>
-            <h2 className="font-display mt-2 text-[clamp(1.6rem,3vw,2.5rem)] font-semibold tracking-tight text-white">
+            <h2 className="font-display text-[clamp(1.6rem,3vw,2.5rem)] font-semibold tracking-tight text-white">
               Start with five timeless classics
             </h2>
             <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">
@@ -476,10 +422,7 @@ export function PublicHome() {
             transition={{ duration: 0.45 }}
             className="mb-8 max-w-xl sm:mb-10"
           >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-400">
-              FAQ
-            </p>
-            <h2 className="font-display mt-2 text-[clamp(1.6rem,3vw,2.5rem)] font-semibold tracking-tight text-white">
+            <h2 className="font-display text-[clamp(1.6rem,3vw,2.5rem)] font-semibold tracking-tight text-white">
               Common questions
             </h2>
           </motion.div>
@@ -521,10 +464,9 @@ export function PublicHome() {
               <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}>
                 <Link
                   href="/login?mode=register"
-                  className="inline-flex items-center gap-2 rounded-xl bg-white px-7 py-3.5 text-sm font-semibold text-zinc-950 shadow-lg transition hover:bg-zinc-200"
+                  className="inline-flex items-center rounded-xl bg-white px-7 py-3.5 text-sm font-semibold text-zinc-950 shadow-lg transition hover:bg-zinc-200"
                 >
                   Create your handle
-                  <ArrowRight className="h-4 w-4" />
                 </Link>
               </motion.div>
             </div>
@@ -534,7 +476,7 @@ export function PublicHome() {
 
       <footer className="relative z-10 border-t border-white/[0.08] bg-[#070709]/60 py-7 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-[1600px] flex-col items-center justify-between gap-3 px-4 text-xs text-zinc-500 sm:flex-row sm:px-8 md:px-10 lg:px-12 xl:px-16">
-          <span>ShelfMind (SoloShip) · Read · Recall · Rise</span>
+          <span>ShelfMind (SoloShip) — Read, Recall, Rise</span>
           <div className="flex flex-wrap items-center justify-center gap-4">
             <a href="#classics" className="transition hover:text-zinc-200">
               Classics
@@ -553,7 +495,7 @@ export function PublicHome() {
             >
               GitHub
             </a>
-            <span>Sarvam Year-End Hackathon · Resolution 01</span>
+            <span>Sarvam Year-End Hackathon</span>
           </div>
         </div>
       </footer>
