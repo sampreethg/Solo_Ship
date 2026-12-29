@@ -11,7 +11,7 @@ Unlike traditional reading trackers that only count pages or minutes, ShelfMind 
 - **Daily Readers:** Build a consistent reading cadence with distraction-free sections, adjustable typography, streaks, and visible progress.
 - **Students & Self-Learners:** Move beyond passive highlighting with citation-backed active recall checks.
 - **Friends & Book Clubs:** Create private reading rooms with shareable invite links, owner approval for join requests, and room-only leaderboards.
-- **Audio-First & Multilingual Listeners:** Read in English and listen section by section in English (`en-IN`), Hindi (`hi-IN`), or Tamil (`ta-IN`).
+- **Audio-First & Multilingual Listeners:** Read in English and listen section by section across all 11 Sarvam AI languages (`en-IN`, `hi-IN`, `bn-IN`, `ta-IN`, `te-IN`, `kn-IN`, `ml-IN`, `mr-IN`, `gu-IN`, `pa-IN`, `od-IN`).
 
 ## How It Works: Read -> Recall -> Rise
 1. **Read:** Open a public-domain classic or upload a PDF to extract clean chapters. Read one focused section at a time or generate preferred-language audio narration.
@@ -28,7 +28,7 @@ All built-in books are sourced from Project Gutenberg (public domain):
 
 ## Sarvam AI Architecture
 - **Sarvam 105B (`sarvam-105b`):** Grounded recall question generation and semantic answer grading with excerpt citations.
-- **Bulbul TTS (`bulbul:v3`):** Lazy section-level audio narration in `en-IN`, `hi-IN`, and `ta-IN`, cached privately and served via short-lived signed URLs.
+- **Bulbul TTS (`bulbul:v3`):** Lazy section-level audio narration across all 11 Sarvam AI languages (`en-IN`, `hi-IN`, `bn-IN`, `ta-IN`, `te-IN`, `kn-IN`, `ml-IN`, `mr-IN`, `gu-IN`, `pa-IN`, `od-IN`), cached privately and served via short-lived signed URLs.
 - **Mayura & Sarvam-Translate (`mayura:v1`, `sarvam-translate:v1`):** Narration translation and voice-answer translation into English.
 - **Saaras V4 (`saaras:v4`):** Speech-to-text microphone input so readers can answer recall checks in their own language.
 - **Sarvam Prism (`sarvam-prism`):** Calibrated difficulty and recall confidence verification.
@@ -43,13 +43,13 @@ All built-in books are sourced from Project Gutenberg (public domain):
 ## Frequently Asked Questions
 
 ### What is ShelfMind (SoloShip)?
-ShelfMind (built as SoloShip for the Sarvam Year-End Hackathon) is an anonymous, distraction-free reading and active-recall web app. You read books section by section, optionally listen in English, Hindi, or Tamil, and answer citation-backed comprehension checks to build real retention.
+ShelfMind (built as SoloShip for the Sarvam Year-End Hackathon) is an anonymous, distraction-free reading and active-recall web app. You read books section by section, optionally listen in any of the 11 Sarvam AI languages (English, Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, or Odia), and answer citation-backed comprehension checks to build real retention.
 
 ### Does ShelfMind require an email address or phone number?
 No. ShelfMind is zero-PII by design. You create an account with only an anonymous username and password, and receive a one-time recovery code for password resets.
 
 ### Which languages are supported for audio narration and voice recall?
-Audio narration supports English (`en-IN`), Hindi (`hi-IN`), and Tamil (`ta-IN`) using Sarvam Bulbul v3 TTS and Mayura translation. For voice recall, Saaras V4 transcribes speech in your own language and translates it to English for grading.
+Audio narration supports all 11 Sarvam AI languages: English (`en-IN`), Hindi (`hi-IN`), Bengali (`bn-IN`), Tamil (`ta-IN`), Telugu (`te-IN`), Kannada (`kn-IN`), Malayalam (`ml-IN`), Marathi (`mr-IN`), Gujarati (`gu-IN`), Punjabi (`pa-IN`), and Odia (`od-IN`) using Sarvam Bulbul v3 TTS and Mayura translation. For voice recall, Saaras V4 transcribes speech in your own language and translates it to English for grading.
 
 ### Is ShelfMind free to use?
 Yes. ShelfMind is a free web platform with built-in public-domain classics.

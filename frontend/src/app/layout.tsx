@@ -74,7 +74,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_IN",
-    alternateLocale: ["hi_IN", "ta_IN"],
+    alternateLocale: ["hi_IN", "bn_IN", "ta_IN", "te_IN", "kn_IN", "ml_IN", "mr_IN", "gu_IN", "pa_IN", "od_IN"],
     url: "/",
     siteName: SITE_NAME,
     title: SITE_TITLE,

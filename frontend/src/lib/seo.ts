@@ -3,7 +3,7 @@ export const SITE_ALT_NAME = "SoloShip";
 export const SITE_TAGLINE = "Read. Recall. Rise.";
 export const SITE_TITLE = "ShelfMind — Read. Recall. Rise. | Anonymous AI Reading & Active Recall Arena";
 export const SITE_DESCRIPTION =
-  "ShelfMind (SoloShip) is a zero-PII anonymous reading and active-recall platform powered by Sarvam AI. Read public-domain classics or upload PDFs, listen in English, Hindi, or Tamil with Bulbul TTS, answer by voice with Saaras V4, pass citation-backed recall checks, and join private reading rooms.";
+  "ShelfMind (SoloShip) is a zero-PII anonymous reading and active-recall platform powered by Sarvam AI. Read public-domain classics or upload PDFs, listen in all 11 Sarvam AI languages (English, Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, and Odia) with Bulbul v3 TTS, answer by voice with Saaras V4, pass citation-backed recall checks, and join private reading rooms.";
 
 export const SITE_KEYWORDS = [
   "ShelfMind",
@@ -16,7 +16,15 @@ export const SITE_KEYWORDS = [
   "Sarvam AI reading app",
   "Bulbul TTS book narration",
   "Hindi book narration",
+  "Bengali book narration",
   "Tamil book narration",
+  "Telugu book narration",
+  "Kannada book narration",
+  "Malayalam book narration",
+  "Marathi book narration",
+  "Gujarati book narration",
+  "Punjabi book narration",
+  "Odia book narration",
   "Saaras V4 voice recall",
   "voice active recall",
   "citation-backed quizzes",
@@ -89,7 +97,7 @@ export const SITE_FAQS: FaqItem[] = [
   {
     question: "What is ShelfMind (SoloShip)?",
     answer:
-      "ShelfMind (built as SoloShip for the Sarvam Year-End Hackathon) is an anonymous, distraction-free reading and active-recall web app. You read books section by section, optionally listen in English, Hindi, or Tamil, and answer citation-backed comprehension checks to build real retention.",
+      "ShelfMind (built as SoloShip for the Sarvam Year-End Hackathon) is an anonymous, distraction-free reading and active-recall web app. You read books section by section, optionally listen in any of the 11 Sarvam AI languages (English, Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, or Odia), and answer citation-backed comprehension checks to build real retention.",
   },
   {
     question: "Does ShelfMind require an email address or phone number?",
@@ -177,7 +185,7 @@ export function buildStructuredData(siteUrl: string) {
         url: siteUrl,
         image: `${siteUrl}/og-image.png`,
         description: SITE_DESCRIPTION,
-        inLanguage: ["en", "hi", "ta"],
+        inLanguage: ["en", "hi", "bn", "ta", "te", "kn", "ml", "mr", "gu", "pa", "od"],
         offers: {
           "@type": "Offer",
           price: "0",
@@ -187,7 +195,7 @@ export function buildStructuredData(siteUrl: string) {
           "Zero-PII anonymous username and password authentication",
           "Public-domain classic library with on-demand section delivery",
           "PDF chapter extraction via Sarvam Document AI",
-          "Section-level multilingual audio narration (English, Hindi, Tamil) via Bulbul v3",
+          "Section-level multilingual audio narration across all 11 Sarvam AI languages via Bulbul v3",
           "Voice active recall answers translated to English via Saaras V4 and Mayura",
           "Citation-backed active recall grading via Sarvam 105B and Sarvam Prism",
           "Private reading rooms with invite approval and room leaderboards",
@@ -205,7 +213,7 @@ export function buildStructuredData(siteUrl: string) {
             "@type": "HowToStep",
             position: 1,
             name: "Read",
-            text: "Open a public-domain classic or upload a PDF to extract clean chapters. Read one focused section at a time or listen in English, Hindi, or Tamil.",
+            text: "Open a public-domain classic or upload a PDF to extract clean chapters. Read one focused section at a time or listen in any of the 11 Sarvam AI languages.",
           },
           {
             "@type": "HowToStep",

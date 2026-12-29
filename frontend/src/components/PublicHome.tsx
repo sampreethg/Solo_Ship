@@ -46,7 +46,7 @@ const AUDIENCE_BENTO = [
     icon: Headphones,
     tag: "Multilingual",
     title: "Audio-First Listeners",
-    desc: "Read in English and listen section-by-section in English, Hindi, or Tamil via Bulbul.",
+    desc: "Read in English and listen section-by-section across all 11 Sarvam AI languages via Bulbul v3.",
     span: "lg:col-span-7",
   },
 ];
@@ -85,7 +85,7 @@ const CAPABILITIES = [
   {
     icon: Headphones,
     title: "Lazy Multilingual Audio",
-    desc: "Translate and narrate individual sections in English, Hindi, or Tamil, cached privately via signed URLs.",
+    desc: "Translate and narrate individual sections across 11 Indian languages and English, cached privately via signed URLs.",
     label: "Bulbul v3",
     extra: <AudioWave active />,
   },
@@ -422,8 +422,8 @@ export function PublicHome() {
             </h2>
             <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">
               Curated public-domain books ready for section-by-section reading,
-              English, Hindi, or Tamil audio narration, and voice-enabled active
-              recall via Saaras V4.
+              audio narration across all 11 Sarvam AI languages, and
+              voice-enabled active recall via Saaras V4.
             </p>
           </motion.div>
 

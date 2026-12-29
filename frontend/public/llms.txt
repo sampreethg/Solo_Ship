@@ -1,6 +1,6 @@
 # ShelfMind (SoloShip)
 
-> An anonymous, zero-PII reading and active-recall web platform powered by Sarvam AI. Read public-domain classics or upload PDFs, listen in English, Hindi, or Tamil, answer recall questions by voice in your own language, and compete on fair scale-aware leaderboards.
+> An anonymous, zero-PII reading and active-recall web platform powered by Sarvam AI. Read public-domain classics or upload PDFs, listen across all 11 Sarvam AI languages, answer recall questions by voice in your own language, and compete on fair scale-aware leaderboards.
 
 ## Core Pages
 - [Home](/) — Overview of ShelfMind, how Read -> Recall -> Rise works, featured public-domain classics, Sarvam AI capabilities, and FAQ.
@@ -14,7 +14,7 @@
 - **Product Name:** ShelfMind (repository & logo name: SoloShip)
 - **Category:** Educational web app / AI reading & active recall platform
 - **Privacy Model:** Zero PII — username and password only, one-time recovery code for password resets
-- **Supported Narration Languages:** English (`en-IN`), Hindi (`hi-IN`), Tamil (`ta-IN`)
+- **Supported Narration Languages (11):** English (`en-IN`), Hindi (`hi-IN`), Bengali (`bn-IN`), Tamil (`ta-IN`), Telugu (`te-IN`), Kannada (`kn-IN`), Malayalam (`ml-IN`), Marathi (`mr-IN`), Gujarati (`gu-IN`), Punjabi (`pa-IN`), and Odia (`od-IN`)
 - **Voice Recall:** Speak answers in your own language; transcribed via Saaras V4 and translated to English for semantic grading
 - **Included Classics:** *Meditations*, *The Art of War*, *The Prince*, *Siddhartha*, and *As a Man Thinketh* (all Project Gutenberg public domain)
 - **Custom Books:** PDF upload with chapter extraction via Sarvam Document AI (raw PDF discarded after extraction)
