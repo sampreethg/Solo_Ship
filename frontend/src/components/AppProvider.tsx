@@ -276,7 +276,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const markNarrationUsed = useCallback(
     (lang: SupportedLanguage) => {
-      if (lang === "hi-IN" || lang === "ta-IN") {
+      if (lang !== "en-IN") {
         setUsedNativeNarration(true);
         if (profile.username) {
           try {

@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import { ShelfMindLogo } from "@/components/ShelfMindLogo";
-import { api, AuthUserResponse } from "@/lib/api";
+import { api, AuthUserResponse, SARVAM_LANGUAGES } from "@/lib/api";
 
 type Mode = "login" | "register" | "reset";
 
@@ -357,9 +357,11 @@ function LoginPageContent() {
                     onChange={(e) => setPreferredLang(e.target.value)}
                     className="w-full rounded-xl border border-white/12 bg-black/45 px-3.5 py-2.5 text-sm text-white outline-none transition focus:border-indigo-400"
                   >
-                    <option value="en">English (en-IN)</option>
-                    <option value="hi">Hindi (hi-IN)</option>
-                    <option value="ta">Tamil (ta-IN)</option>
+                    {SARVAM_LANGUAGES.map((langOpt) => (
+                      <option key={langOpt.dbCode} value={langOpt.dbCode}>
+                        {langOpt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               )}

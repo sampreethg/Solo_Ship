@@ -5,7 +5,35 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 
-SupportedLanguage = Literal["en-IN", "hi-IN", "ta-IN"]
+SupportedLanguage = Literal[
+    "en-IN",
+    "hi-IN",
+    "bn-IN",
+    "ta-IN",
+    "te-IN",
+    "kn-IN",
+    "ml-IN",
+    "mr-IN",
+    "gu-IN",
+    "pa-IN",
+    "od-IN",
+]
+
+SUPPORTED_LANGUAGES = frozenset(
+    {
+        "en-IN",
+        "hi-IN",
+        "bn-IN",
+        "ta-IN",
+        "te-IN",
+        "kn-IN",
+        "ml-IN",
+        "mr-IN",
+        "gu-IN",
+        "pa-IN",
+        "od-IN",
+    }
+)
 
 ALLOWED_BULBUL_SPEAKERS = frozenset(
     {

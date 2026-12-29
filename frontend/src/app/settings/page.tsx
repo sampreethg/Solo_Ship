@@ -5,7 +5,7 @@ import { ShieldCheck } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
 import { useApp } from "@/components/AppProvider";
-import { SupportedLanguage } from "@/lib/api";
+import { SARVAM_LANGUAGES, SupportedLanguage } from "@/lib/api";
 
 export default function SettingsPage() {
   const {
@@ -123,9 +123,11 @@ export default function SettingsPage() {
               }}
               className={`rounded-xl border px-3 py-1.5 text-xs outline-none ${inputBg}`}
             >
-              <option value="en-IN">English (en-IN)</option>
-              <option value="hi-IN">Hindi (hi-IN)</option>
-              <option value="ta-IN">Tamil (ta-IN)</option>
+              {SARVAM_LANGUAGES.map((langOpt) => (
+                <option key={langOpt.code} value={langOpt.code}>
+                  {langOpt.label}
+                </option>
+              ))}
             </select>
           </div>
 

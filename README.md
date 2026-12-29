@@ -11,7 +11,7 @@ ShelfMind helps readers actually *remember* what they read through distraction-f
 | Product | Model | Where It's Used |
 |---|---|---|
 | **Sarvam 105B** | `sarvam-105b` | Grounded recall question generation & semantic answer grading with excerpt citations (`backend/services/llm_recall.py`) |
-| **Bulbul TTS** | `bulbul:v3` | Lazy section-level preferred-language audio narration (`en-IN`, `hi-IN`, `ta-IN`), cached in private Supabase Storage with short-lived signed URLs (`backend/services/audio_narrator.py`) |
+| **Bulbul TTS** | `bulbul:v3` | Lazy section-level preferred-language audio narration across all 11 Sarvam languages (`en-IN`, `hi-IN`, `bn-IN`, `ta-IN`, `te-IN`, `kn-IN`, `ml-IN`, `mr-IN`, `gu-IN`, `pa-IN`, `od-IN`), cached in private Supabase Storage with short-lived signed URLs (`backend/services/audio_narrator.py`) |
 | **Mayura & Sarvam-Translate** | `mayura:v1`, `sarvam-translate:v1` | Narration translation & voice-answer translation into English (`audio_narrator.py`, `voice_recall.py`) |
 | **Saaras V4** | `saaras:v4` | Microphone speech-to-text so users can answer recall questions in their own language (`backend/services/voice_recall.py`) |
 | **Sarvam Prism** | `sarvam-prism` | Calibrated difficulty and confidence checks on recall submissions (`backend/services/prism_router.py`) |
@@ -25,8 +25,11 @@ ShelfMind helps readers actually *remember* what they read through distraction-f
 - **Public-Domain Library:** Ships with 5 real Project Gutenberg classics (*Meditations*, *The Art of War*, *The Prince*, *Siddhartha*, *As a Man Thinketh*) with generated cover art and on-demand section loading for fast mobile performance.
 - **Voice Recall:** Tap **Speak Answer** in **Arena** or the **Active Recall** tab to answer in your own language via **Saaras V4** — automatically translated into English via **Mayura / Sarvam-Translate**.
 - **Private Reading Rooms:** Create a room, share an invite link (copy or email), approve/reject pending join requests, and compete on a room-only leaderboard.
-- **Scale-Aware Leaderboards:** DB-backed **Per-Book** and **Overall** leaderboards with a Top-3 podium so short books cannot out-grind longer books without strong recall quality.
-- **Security Hardening:** Section-only API delivery, security headers (`nosniff`, `DENY`, `no-store` on `/api/*`), sliding-window rate limiting, Supabase Row Level Security (RLS), and subtle `@username` reader watermarks.
+- **Scale-Aware Leaderboards:** DB-backed **Per-Book** and **Overall** leaderboards (all registered readers appear on Overall; Top-3 podium highlights scored leaders) so short books cannot out-grind longer books without strong recall quality.
+- **Persistent Daily Streaks:** Database-backed `streak_days`, `best_streak_days`, and `last_read_date` tracking that survives restarts and serverless cold starts.
+- **Multi-Engine & AI Search SEO:** Ships with `robots.txt`, `sitemap.xml`, `manifest.webmanifest`, static `og-image.png`, Schema.org JSON-LD (`WebSite`, `SoftwareApplication`, `HowTo`, `ItemList`, `FAQPage`), `/llms.txt`, `/llms-full.txt`, and an IndexNow submission script (`frontend/scripts/submit-indexnow.mjs`).
+- **Performance & Polish:** Pre-aggregated room queries (no N+1 subqueries), DB indexes for hot columns, TTL/client section caching, lazy-loaded cover art, optimistic room approvals, GPU-composited animations with ambient loading edge glow, and consistent `zinc` + indigo theming.
+- **Security Hardening:** Section-only API delivery, frontend & backend security headers (`nosniff`, `DENY`, `strict-origin-when-cross-origin`, `no-store` on `/api/*`, `productionBrowserSourceMaps: false`), sliding-window rate limiting, Supabase Row Level Security (RLS), and subtle `@username` reader watermarks.
 
 ---
 

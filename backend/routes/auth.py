@@ -64,8 +64,38 @@ _PREFERRED_LANG_MAP = {
     "en-in": "en",
     "hi": "hi",
     "hi-in": "hi",
+    "bn": "bn",
+    "bn-in": "bn",
     "ta": "ta",
     "ta-in": "ta",
+    "te": "te",
+    "te-in": "te",
+    "kn": "kn",
+    "kn-in": "kn",
+    "ml": "ml",
+    "ml-in": "ml",
+    "mr": "mr",
+    "mr-in": "mr",
+    "gu": "gu",
+    "gu-in": "gu",
+    "pa": "pa",
+    "pa-in": "pa",
+    "od": "od",
+    "od-in": "od",
+}
+
+_DB_LANG_TO_LOCALE = {
+    "en": "en-IN",
+    "hi": "hi-IN",
+    "bn": "bn-IN",
+    "ta": "ta-IN",
+    "te": "te-IN",
+    "kn": "kn-IN",
+    "ml": "ml-IN",
+    "mr": "mr-IN",
+    "gu": "gu-IN",
+    "pa": "pa-IN",
+    "od": "od-IN",
 }
 
 
@@ -73,7 +103,9 @@ def normalize_preferred_lang(value: str) -> str:
     cleaned = (value or "").strip().lower()
     normalized = _PREFERRED_LANG_MAP.get(cleaned)
     if not normalized:
-        raise ValueError("preferred_lang must be one of: en, en-IN, hi, hi-IN, ta, ta-IN.")
+        raise ValueError(
+            "preferred_lang must be one of the 11 Sarvam languages (en, hi, bn, ta, te, kn, ml, mr, gu, pa, od)."
+        )
     return normalized
 
 
@@ -663,8 +695,7 @@ async def update_preferences(
         conn.commit()
 
     if current_user.username in store.users:
-        lang_map = {"en": "en-IN", "hi": "hi-IN", "ta": "ta-IN"}
-        store.users[current_user.username].preferred_language = lang_map.get(new_lang, "en-IN")  # type: ignore[assignment]
+        store.users[current_user.username].preferred_language = _DB_LANG_TO_LOCALE.get(new_lang, "en-IN")  # type: ignore[assignment]
 
     return AuthUserResponse(
         id=current_user.id,

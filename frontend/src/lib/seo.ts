@@ -99,7 +99,7 @@ export const SITE_FAQS: FaqItem[] = [
   {
     question: "Which languages are supported for audio narration and voice recall?",
     answer:
-      "Audio narration supports English (en-IN), Hindi (hi-IN), and Tamil (ta-IN) using Sarvam Bulbul v3 TTS and Mayura translation. For voice recall, Saaras V4 transcribes speech in your own language and translates it to English for grading.",
+      "Audio narration supports all 11 Sarvam AI languages: English (en-IN), Hindi (hi-IN), Bengali (bn-IN), Tamil (ta-IN), Telugu (te-IN), Kannada (kn-IN), Malayalam (ml-IN), Marathi (mr-IN), Gujarati (gu-IN), Punjabi (pa-IN), and Odia (od-IN) using Bulbul v3 TTS and Mayura translation. For voice recall, Saaras V4 transcribes speech in your own language and translates it to English for grading.",
   },
   {
     question: "Which books are included in ShelfMind?",
@@ -138,7 +138,19 @@ export function buildStructuredData(siteUrl: string) {
         name: SITE_NAME,
         alternateName: SITE_ALT_NAME,
         description: SITE_DESCRIPTION,
-        inLanguage: ["en-IN", "hi-IN", "ta-IN"],
+        inLanguage: [
+          "en-IN",
+          "hi-IN",
+          "bn-IN",
+          "ta-IN",
+          "te-IN",
+          "kn-IN",
+          "ml-IN",
+          "mr-IN",
+          "gu-IN",
+          "pa-IN",
+          "od-IN",
+        ],
         publisher: {
           "@id": `${siteUrl}/#organization`,
         },

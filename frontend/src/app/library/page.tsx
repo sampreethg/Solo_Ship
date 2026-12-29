@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Upload, X } from "lucide-react";
-import { api, SupportedLanguage } from "@/lib/api";
+import { api, SARVAM_LANGUAGES, SupportedLanguage } from "@/lib/api";
 import { AppShell } from "@/components/AppShell";
 import { PageHeader } from "@/components/PageHeader";
 import { BookCard } from "@/components/BookCard";
@@ -202,9 +202,11 @@ export default function LibraryPage() {
                 darkMode ? "border-zinc-700 bg-zinc-950" : "border-slate-200 bg-slate-50"
               }`}
             >
-              <option value="en-IN">English (en-IN)</option>
-              <option value="hi-IN">Hindi (hi-IN)</option>
-              <option value="ta-IN">Tamil (ta-IN)</option>
+              {SARVAM_LANGUAGES.map((langOpt) => (
+                <option key={langOpt.code} value={langOpt.code}>
+                  {langOpt.label}
+                </option>
+              ))}
             </select>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">

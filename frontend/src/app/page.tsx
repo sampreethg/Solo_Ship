@@ -16,7 +16,7 @@ import {
   Sun,
   XCircle,
 } from "lucide-react";
-import { api, LeaderboardResponse, NarrateResponse, RecallSession, RecallSubmitResponse } from "@/lib/api";
+import { api, LeaderboardResponse, NarrateResponse, RecallSession, RecallSubmitResponse, SARVAM_LANGUAGES } from "@/lib/api";
 import { AppShell } from "@/components/AppShell";
 import { useApp } from "@/components/AppProvider";
 import { LeaderboardPanel } from "@/components/LeaderboardPanel";
@@ -682,9 +682,11 @@ export default function HomePage() {
                         onChange={(e) => setLanguage(e.target.value as typeof language)}
                         className={`rounded-lg border px-2.5 py-1.5 text-xs ${darkMode ? "border-slate-700 bg-slate-800" : "border-slate-200 bg-[#F6F7FC]"}`}
                       >
-                        <option value="en-IN">English (en-IN)</option>
-                        <option value="hi-IN">Hindi (hi-IN)</option>
-                        <option value="ta-IN">Tamil (ta-IN)</option>
+                        {SARVAM_LANGUAGES.map((langOpt) => (
+                          <option key={langOpt.code} value={langOpt.code}>
+                            {langOpt.label}
+                          </option>
+                        ))}
                       </select>
                       <span className={`text-[11px] tabular-nums ${mutedText}`}>
                         {audioSpeed.toFixed(1)}× speed

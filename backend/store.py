@@ -7,7 +7,14 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from backend.db.database import get_conn
-from backend.models import BookRecord, BookSection, RecallSession, SupportedLanguage, UserProfile
+from backend.models import (
+    SUPPORTED_LANGUAGES,
+    BookRecord,
+    BookSection,
+    RecallSession,
+    SupportedLanguage,
+    UserProfile,
+)
 from backend.services.scoring import ReaderBookStats
 
 logger = logging.getLogger(__name__)
@@ -106,8 +113,24 @@ _LANG_DB_TO_LOCALE: Dict[str, SupportedLanguage] = {
     "en-in": "en-IN",
     "hi": "hi-IN",
     "hi-in": "hi-IN",
+    "bn": "bn-IN",
+    "bn-in": "bn-IN",
     "ta": "ta-IN",
     "ta-in": "ta-IN",
+    "te": "te-IN",
+    "te-in": "te-IN",
+    "kn": "kn-IN",
+    "kn-in": "kn-IN",
+    "ml": "ml-IN",
+    "ml-in": "ml-IN",
+    "mr": "mr-IN",
+    "mr-in": "mr-IN",
+    "gu": "gu-IN",
+    "gu-in": "gu-IN",
+    "pa": "pa-IN",
+    "pa-in": "pa-IN",
+    "od": "od-IN",
+    "od-in": "od-IN",
 }
 
 
@@ -269,7 +292,7 @@ class ArenaStore:
         if key not in self.users:
             lang: SupportedLanguage = (
                 preferred_language  # type: ignore[assignment]
-                if preferred_language in ("en-IN", "hi-IN", "ta-IN")
+                if preferred_language in SUPPORTED_LANGUAGES
                 else "en-IN"
             )
             self.users[key] = UserProfile(
@@ -285,7 +308,7 @@ class ArenaStore:
         user = self.users[key]
         prev_streak = user.streak_days
         prev_last_active = user.last_active_date or ""
-        if preferred_language in ("en-IN", "hi-IN", "ta-IN"):
+        if preferred_language in SUPPORTED_LANGUAGES:
             user.preferred_language = preferred_language  # type: ignore[assignment]
         if prev_last_active:
             try:

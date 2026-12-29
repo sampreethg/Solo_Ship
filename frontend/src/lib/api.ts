@@ -1,4 +1,48 @@
-export type SupportedLanguage = "en-IN" | "hi-IN" | "ta-IN";
+export type SupportedLanguage =
+  | "en-IN"
+  | "hi-IN"
+  | "bn-IN"
+  | "ta-IN"
+  | "te-IN"
+  | "kn-IN"
+  | "ml-IN"
+  | "mr-IN"
+  | "gu-IN"
+  | "pa-IN"
+  | "od-IN";
+
+export type DbLanguageCode =
+  | "en"
+  | "hi"
+  | "bn"
+  | "ta"
+  | "te"
+  | "kn"
+  | "ml"
+  | "mr"
+  | "gu"
+  | "pa"
+  | "od";
+
+export interface SarvamLanguageOption {
+  code: SupportedLanguage;
+  dbCode: DbLanguageCode;
+  label: string;
+}
+
+export const SARVAM_LANGUAGES: SarvamLanguageOption[] = [
+  { code: "en-IN", dbCode: "en", label: "English (en-IN)" },
+  { code: "hi-IN", dbCode: "hi", label: "Hindi (hi-IN)" },
+  { code: "bn-IN", dbCode: "bn", label: "Bengali (bn-IN)" },
+  { code: "ta-IN", dbCode: "ta", label: "Tamil (ta-IN)" },
+  { code: "te-IN", dbCode: "te", label: "Telugu (te-IN)" },
+  { code: "kn-IN", dbCode: "kn", label: "Kannada (kn-IN)" },
+  { code: "ml-IN", dbCode: "ml", label: "Malayalam (ml-IN)" },
+  { code: "mr-IN", dbCode: "mr", label: "Marathi (mr-IN)" },
+  { code: "gu-IN", dbCode: "gu", label: "Gujarati (gu-IN)" },
+  { code: "pa-IN", dbCode: "pa", label: "Punjabi (pa-IN)" },
+  { code: "od-IN", dbCode: "od", label: "Odia (od-IN)" },
+];
 export type RecallDifficulty = "easy" | "medium" | "hard";
 
 export interface UserProfile {
@@ -175,17 +219,24 @@ export interface RoomLeaderboardResponse {
   total_members: number;
 }
 
+const _LANG_LOOKUP = new Map<string, SupportedLanguage>(
+  SARVAM_LANGUAGES.flatMap((l) => [
+    [l.code.toLowerCase(), l.code],
+    [l.dbCode.toLowerCase(), l.code],
+  ])
+);
+
+const _LOCALE_TO_DB = new Map<SupportedLanguage, DbLanguageCode>(
+  SARVAM_LANGUAGES.map((l) => [l.code, l.dbCode])
+);
+
 export function normalizeLocaleLanguage(raw?: string | null): SupportedLanguage {
   const cleaned = (raw || "").trim().toLowerCase();
-  if (cleaned === "hi" || cleaned === "hi-in") return "hi-IN";
-  if (cleaned === "ta" || cleaned === "ta-in") return "ta-IN";
-  return "en-IN";
+  return _LANG_LOOKUP.get(cleaned) || "en-IN";
 }
 
-export function localeToDbLanguage(locale: SupportedLanguage): "en" | "hi" | "ta" {
-  if (locale === "hi-IN") return "hi";
-  if (locale === "ta-IN") return "ta";
-  return "en";
+export function localeToDbLanguage(locale: SupportedLanguage): DbLanguageCode {
+  return _LOCALE_TO_DB.get(locale) || "en";
 }
 
 // On Vercel Services, /api/* is rewritten to the backend service on the same origin.
