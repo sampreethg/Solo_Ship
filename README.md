@@ -7,6 +7,7 @@
 [![Database](https://img.shields.io/badge/Database-Supabase_Postgres-3ECF8E?style=flat-square&logo=supabase&logoColor=white)](https://supabase.com/)
 [![AI](https://img.shields.io/badge/AI-Sarvam_AI_(6_Models)-6366F1?style=flat-square)](https://www.sarvam.ai/)
 [![Auth](https://img.shields.io/badge/Privacy-Zero_PII-18181B?style=flat-square)](#security--privacy)
+[![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
 > Most reading trackers count pages turned. ShelfMind verifies what actually stuck through distraction-free fullscreen reading, multilingual audio narration across all 11 Sarvam AI languages, instant context-aware word definitions, voice-enabled active recall, and scale-aware leaderboards — with no email address, phone number, or social login required.
 
@@ -25,6 +26,7 @@
 - [Deployment](#deployment)
 - [Testing & Quality Checks](#testing--quality-checks)
 - [Notes](#notes)
+- [License](#license)
 
 ---
 
@@ -205,8 +207,12 @@ flowchart LR
 ```text
 Solo_Ship/
 ├── vercel.json                       # Vercel Services routing (frontend + backend)
+├── docker-compose.yml                # One-command local Docker setup
+├── .dockerignore                     # Excludes secrets, caches & build artifacts from images
+├── LICENSE                           # MIT License
 ├── README.md
 ├── backend/
+│   ├── Dockerfile                    # Production FastAPI container (Python 3.12-slim)
 │   ├── main.py                       # FastAPI app, security headers, rate limiting, CORS
 │   ├── config.py                     # Environment config & Vercel /tmp path guards
 │   ├── models.py                     # Pydantic request/response schemas & 11-language literals
@@ -234,6 +240,7 @@ Solo_Ship/
 │       ├── test_app.py               # Functional, streak, leaderboard, demo, dictionary tests
 │       └── test_security_and_flows.py# Auth, CSRF, rate-limit, isolation, cold-start tests
 └── frontend/
+    ├── Dockerfile                    # Multi-stage Next.js 14 container (Node 20-alpine)
     ├── next.config.mjs               # Security headers, cache headers, source maps disabled
     ├── public/                       # Logo, cover art, hero video, OG image, llms.txt, llms-full.txt
     ├── scripts/submit-indexnow.mjs   # IndexNow URL submission script
@@ -335,3 +342,7 @@ npx playwright test
 
 - Exact leaderboard calibration constants and weighting curves intentionally remain server-side in `backend/services/scoring.py` and are not duplicated in public documentation.
 - Public-domain book texts in `backend/books/` are sourced from [Project Gutenberg](https://www.gutenberg.org/).
+
+## License
+
+This project's source code is licensed under the [MIT License](LICENSE). Public-domain book texts remain in the public domain.
